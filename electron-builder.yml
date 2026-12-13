@@ -6,14 +6,18 @@ directories:
 files:
   - out/**/*
   - package.json
+# Werkzeuge der jeweiligen Build-Plattform (yt-dlp, ffmpeg, ffprobe, deno).
 extraResources:
   - from: bin
     to: bin
-    filter:
-      - '*.exe'
   - from: build/icon.ico
     to: icon.ico
+  - from: build/icon.png
+    to: icon.png
 asar: true
+# macOS: ad-hoc signieren, damit die App auf Apple Silicon startet.
+afterPack: build/afterPack.mjs
+
 win:
   icon: build/icon.ico
   target:
@@ -24,6 +28,7 @@ win:
       arch:
         - x64
   artifactName: YT-Downloader-${version}-${arch}.${ext}
+
 nsis:
   oneClick: false
   perMachine: false
@@ -40,5 +45,39 @@ nsis:
     - en_US
   multiLanguageInstaller: true
   artifactName: YT-Downloader-${version}-setup.${ext}
+
 portable:
   artifactName: YT-Downloader-${version}-portable.${ext}
+
+# Architektur immer vom Build-System: x64 und arm64 werden getrennt gebaut
+# (die mitgelieferten Werkzeuge passen immer zur jeweiligen Architektur).
+mac:
+  category: public.app-category.utilities
+  icon: build/icon.icns
+  # Ohne Apple-Entwickler-Zertifikat: kein Notarisieren, ad-hoc statt Developer-ID.
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - dmg
+    - zip
+  artifactName: YT-Downloader-${version}-${arch}.${ext}
+  extendInfo:
+    NSHumanReadableCopyright: Copyright © 2026 Georg-Meinecke
+
+dmg:
+  artifactName: YT-Downloader-${version}-${arch}.${ext}
+
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: build/icon.png
+  category: AudioVideo
+  maintainer: Georg-Meinecke <Georg-Meinecke@users.noreply.github.com>
+  synopsis: YouTube downloader and file converter
+  description: >-
+    Downloads videos and audio with yt-dlp, converts files with ffmpeg and
+    keeps a history. Themes, subtitles, playlists and English/German UI.
+  executableName: yt-downloader
+  artifactName: YT-Downloader-${version}-${arch}.${ext}

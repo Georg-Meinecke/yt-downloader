@@ -1,5 +1,8 @@
 name: Release
 
+# Baut beim Push eines Tags alle Plattformen und führt die Pakete zu einem
+# Release mit `latest.json` (Update-Feed für Windows/macOS/Linux) zusammen.
+
 on:
   push:
     tags:
@@ -9,8 +12,20 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            key: win32-x64
+          - os: macos-14
+            key: darwin-arm64
+          - os: macos-13
+            key: darwin-x64
+          - os: ubuntu-latest
+            key: linux-x64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,7 +41,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: bin
-          key: binaries-${{ runner.os }}-v1
+          key: binaries-${{ matrix.key }}-v1
 
       - name: Fetch binaries (yt-dlp, FFmpeg, Deno)
         run: npm run fetch:bin
@@ -41,8 +56,39 @@ jobs:
             exit 1
           fi
 
-      - name: Build installer and portable build
-        run: npm run release -- --no-bump --github
+      - name: Build packages and update fragment
+        run: npm run release -- --no-bump
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.key }}
+          path: |
+            dist/YT-Downloader-*
+            dist/feed-*.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: packages-*
+          merge-multiple: true
+
+      - name: Assemble feed and publish release
+        run: node scripts/assemble-release.mjs --github
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: false

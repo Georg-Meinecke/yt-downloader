@@ -4,9 +4,10 @@ Thanks for your interest in improving this project.
 
 ## Getting started
 
-Requirements: **Windows 10/11 x64**, **Node.js 20+** (24 recommended), npm.
+Requirements: **Windows, macOS or Linux**, **Node.js 20+** (24 recommended), npm.
+(Installers for other platforms can only be built on that platform.)
 
-```bat
+```sh
 git clone https://github.com/Georg-Meinecke/yt-downloader.git
 cd yt-downloader
 npm install
@@ -14,18 +15,30 @@ npm run fetch:bin
 npm run dev
 ```
 
-`fetch:bin` downloads yt-dlp, FFmpeg/FFprobe and Deno into `bin/` (git-ignored, about
-470 MB). Run it once after cloning. If PowerShell blocks `npm`, use `npm.cmd run dev`.
+`fetch:bin` downloads yt-dlp, FFmpeg/FFprobe and Deno **for your platform** into `bin/`
+(git-ignored, about 470 MB on Windows). Run it once after cloning. If PowerShell blocks
+`npm`, use `npm.cmd run dev`.
 
 ## Checks before you push
 
-```bat
-npx tsc --noEmit
+```sh
+npm run typecheck
 npm run build
 ```
 
 Both must pass. There is no unit-test suite yet, so please also verify your change
 manually in `npm run dev` and describe what you tested in the pull request.
+
+## Releasing (maintainers)
+
+- User-visible changes go into `CHANGELOG.md` as they land (Keep a Changelog format).
+- Cut a release when: a feature or fix is finished and tested on at least one platform,
+  or bundled tools need refreshing, or a bug in a released version should reach users.
+- Version bumps follow SemVer: **patch** for fixes, **minor** for features and platform
+  support, **major** for breaking changes (settings format, supported OS).
+- Process: `npm run release -- --minor` → update the changelog date → commit →
+  `git tag v<version>` → `git push --follow-tags`. GitHub Actions builds all platforms
+  and publishes the release; check the `Release` workflow before announcing it.
 
 ## Code style
 

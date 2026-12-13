@@ -565,7 +565,9 @@ export function SettingsModal ({
                     disabled={installingUpdate}
                   >
                     <IconRefresh size={16} className={installingUpdate ? 'spin' : undefined} />
-                    {t('update.install')}
+                    {update.installMode === 'manual'
+                      ? t('update.installManual')
+                      : t('update.install')}
                   </button>
                 )}
 

@@ -203,6 +203,13 @@ export type UpdatePhase =
 
 export type UpdateDisabledReason = 'dev' | 'portable' | 'platform'
 
+/**
+ * Wie die nächste Version installiert wird:
+ * `silent` = stilles NSIS-Setup (Windows), `appimage` = Datei ersetzen
+ * (Linux), `dmg` = DMG öffnen (macOS), `manual` = Release-Seite öffnen.
+ */
+export type UpdateInstallMode = 'silent' | 'appimage' | 'dmg' | 'manual'
+
 export interface UpdateState {
   phase: UpdatePhase
   currentVersion: string
@@ -214,6 +221,7 @@ export interface UpdateState {
   checkedAt?: number
   canInstall: boolean
   disabledReason?: UpdateDisabledReason
+  installMode?: UpdateInstallMode
 }
 
 export interface BinInfo {

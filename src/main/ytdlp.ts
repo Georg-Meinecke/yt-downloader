@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import type {
@@ -11,6 +10,7 @@ import type {
   VideoInfo
 } from '../shared/types'
 import { fetchRydVotes, youtubeVideoId } from './ryd'
+import { killTree, spawnTool } from './proc'
 
 export interface RunResult {
   code: number
@@ -30,7 +30,7 @@ export function runYtDlp (
   opts: { timeoutMs?: number } = {}
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const proc = spawn(ytDlp, args, { windowsHide: true })
+    const proc = spawnTool(ytDlp, args)
     let stdout = ''
     let stderr = ''
     let done = false
@@ -38,7 +38,7 @@ export function runYtDlp (
     const timeout = setTimeout(() => {
       if (done) return
       done = true
-      proc.kill()
+      if (proc.pid) killTree(proc.pid)
       reject(new Error('Zeitüberschreitung bei der Abfrage. Bitte erneut versuchen.'))
     }, opts.timeoutMs ?? 120000)
 

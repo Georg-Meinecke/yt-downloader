@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Georg-Meinecke/yt-downloader)](https://github.com/Georg-Meinecke/yt-downloader/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue.svg)](#download)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue.svg)](#download)
 
 A desktop app for **YouTube downloads** and **local file conversion**. One link, three
 download modes – plus a converter tab, themes, English/German UI and a persistent history.
@@ -17,13 +17,28 @@ download modes – plus a converter tab, themes, English/German UI and a persist
 
 ## Download
 
-Grab the latest installer from the [Releases page](https://github.com/Georg-Meinecke/yt-downloader/releases):
+Grab the latest build for your system from the
+[Releases page](https://github.com/Georg-Meinecke/yt-downloader/releases):
 
-- `YT-Downloader-<version>-setup.exe` – installer (recommended)
-- `YT-Downloader-<version>-portable.exe` – single-file portable build
+| Platform | File |
+|---|---|
+| Windows 10/11 (x64) | `YT-Downloader-<version>-setup.exe` – installer (recommended) |
+| Windows 10/11 (x64) | `YT-Downloader-<version>-portable.exe` – single-file portable build |
+| macOS (Apple Silicon) | `YT-Downloader-<version>-arm64.dmg` |
+| macOS (Intel) | `YT-Downloader-<version>-x64.dmg` |
+| Linux (x64) | `YT-Downloader-<version>-x64.AppImage` (all distributions) |
+| Linux (Debian/Ubuntu) | `YT-Downloader-<version>-x64.deb` |
 
-Windows 10/11, x64. No code signing yet, so SmartScreen may warn on the first run –
-choose “More info” → “Run anyway” if you trust the file.
+**Nothing is code-signed yet**, so expect platform warnings on the first run:
+
+- **Windows:** SmartScreen – “More info” → “Run anyway”.
+- **macOS:** Gatekeeper blocks apps from unidentified developers – right-click the
+  app → **Open** → “Open” (the bundle is only ad-hoc signed, which is required on
+  Apple Silicon and sufficient to run it).
+- **Linux:** the AppImage may need `chmod +x` if your browser stripped the
+  permission (`chmod +x YT-Downloader-*.AppImage`). Some distributions also require
+  user namespaces for Electron sandboxing; if the app does not start, try
+  `--no-sandbox`.
 
 ## Features
 
@@ -55,98 +70,136 @@ independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …
   be converted between each other, and a still frame can be extracted from a video.
 - **Appearance:** dark, light, AMOLED or system – plus five accent colours. Language
   (English/German) and theme apply immediately. The app’s own icon shows in the window,
-  taskbar, Alt-Tab and shortcuts.
+  taskbar/Dock, Alt-Tab and shortcuts.
 - **Tools:** yt-dlp update button, update check (max once per 24 h), open data folder,
   reset settings.
-- **App updates:** the installed version checks an update folder (or an optional http(s)
-  URL) every minute and installs new versions silently in the background – running
-  downloads/conversions finish first, then the app restarts. Settings and history survive.
+- **App updates:** the installed version checks `latest.json` (GitHub releases by
+  default) about once a minute and installs new versions in the background –
+  silently on Windows (NSIS), automatically on Linux (AppImage replaces itself),
+  on macOS the downloaded DMG is opened so you can drag the app into
+  *Applications*. Settings and history survive. Running downloads/conversions
+  finish first, then the app restarts.
 
 ## How the tools are provided
 
-The installer bundles **yt-dlp**, **FFmpeg/FFprobe** and **Deno** (about 265 MB installer),
-so the app works offline right after installation. On first start `yt-dlp.exe` is copied to
-`%APPDATA%\yt-downloader\bin` (where `yt-dlp -U` can write), while FFmpeg/Deno are used
-directly from the app resources.
+Every installer bundles the tools **for its own platform** – **yt-dlp**,
+**FFmpeg/FFprobe** and **Deno** (about 265 MB on Windows), so the app works offline
+right after installation. On first start `yt-dlp` is copied to the writable app data
+folder (where `yt-dlp -U` can write), while FFmpeg/Deno are used directly from the
+app resources:
+
+| Platform | Tools |
+|---|---|
+| Windows | `yt-dlp.exe`, `ffmpeg.exe`/`ffprobe.exe` (BtbN GPL build), `deno.exe` |
+| macOS (x64/arm64) | `yt-dlp_macos`, `ffmpeg`/`ffprobe` (static GPL build), `deno` |
+| Linux (x64/arm64) | `yt-dlp_linux`, `ffmpeg`/`ffprobe` (static GPL build), `deno` |
 
 If a tool file is ever missing (for example removed by an antivirus), the app detects it and
 offers **“Repair now”** in the banner and under *Settings → Tools*. Repair copies the file
 from the app resources if possible, otherwise downloads it from the official source over
-HTTPS. FFmpeg and FFprobe are always kept in the same folder, because yt-dlp looks for
-`ffprobe` next to `ffmpeg`.
+HTTPS – on every platform, without PowerShell or other system tools. FFmpeg and FFprobe are
+always kept in the same folder, because yt-dlp looks for `ffprobe` next to `ffmpeg`.
 
 <p align="center">
   <img src="docs/screenshots/settings-tools-en.png" alt="Settings → Tools" width="720">
 </p>
 
-Optionally the installer adds the bundled tools to your **user `PATH`** (no admin rights
-required) – only if `yt-dlp`/`ffmpeg` are not already found on your system. This makes them
-available for other programs and the terminal. The entry is removed on uninstall; Windows
-applies `PATH` changes after the next sign-in or Explorer restart.
+**Windows only:** optionally the installer adds the bundled tools to your **user `PATH`**
+(no admin rights required) – only if `yt-dlp`/`ffmpeg` are not already found on your
+system. This makes them available for other programs and the terminal. The entry is
+removed on uninstall; Windows applies `PATH` changes after the next sign-in or Explorer
+restart. On macOS/Linux the tools live inside the app bundle; add that folder to your
+`PATH` yourself if you want to call them from a terminal.
 
 ### Cookies from browsers
 
 For age-restricted or bot-protected videos, enable *Cookies from browser* in the settings –
 supported: Chrome, Edge, Firefox, Brave, Chromium, Opera, Vivaldi and Whale.
 **Firefox works while it is running**; the Chromium-based browsers must be closed, because
-Windows locks their cookie database exclusively (the app says so explicitly).
+the operating system locks their cookie database exclusively (the app says so explicitly).
 
 ## Build it yourself
 
-```bat
+Requires Node.js 20+ (24 recommended).
+
+```sh
 npm install
 npm run fetch:bin
 npm run dev
 ```
 
-`fetch:bin` downloads `yt-dlp.exe`, `ffmpeg.exe`/`ffprobe.exe` and `deno.exe` into `bin/`.
-Deno is needed by yt-dlp for the full YouTube extraction. If PowerShell blocks `npm`, use
-`npm.cmd run dev` instead.
+`fetch:bin` downloads the tools **for your platform** into `bin/` – Windows gets
+`yt-dlp.exe`, `ffmpeg.exe`/`ffprobe.exe`, `deno.exe`, macOS/Linux the same tools
+without `.exe` (macOS gets the universal `yt-dlp_macos`, Linux the matching x64/arm64
+builds). Deno is needed by yt-dlp for the full YouTube extraction. If PowerShell
+blocks `npm`, use `npm.cmd run dev` instead.
 
-Production build:
+Production build for the current platform:
 
-```bat
+```sh
 npm run dist
 ```
 
 Result in `dist/`:
 
-- `YT-Downloader-<version>-setup.exe` – installer
-- `YT-Downloader-<version>-portable.exe` – portable build
+| Platform | Output |
+|---|---|
+| Windows | `YT-Downloader-<version>-setup.exe`, `…-portable.exe` |
+| macOS | `YT-Downloader-<version>-arm64.dmg` (or `-x64`), `….zip` |
+| Linux | `YT-Downloader-<version>-x64.AppImage`, `….deb` |
+
+`npm run dist:win`, `npm run dist:mac` and `npm run dist:linux` are equivalent
+shortcuts; macOS/Linux packages can only be built on that operating system.
 
 ## Publishing a release
 
-```bat
-npm run release -- --minor
-```
+Releases are built for **all platforms** by GitHub Actions:
 
-The script bumps the version, builds the installer, writes `latest.json` (with SHA-512)
-into `dist/` and into `%APPDATA%\yt-downloader\updates\`. With `--github` it also creates a
-GitHub release and uploads the installer, the portable build, `latest.json` and
-`SHA256SUMS.txt` as assets.
+1. Bump the version and write the changelog entry:
+   ```sh
+   npm run release -- --minor     # bumps package.json and builds the local packages
+   ```
+2. Update `CHANGELOG.md`, commit, tag and push:
+   ```sh
+   git add -A && git commit -m "Release <version>"
+   git tag v<version>
+   git push --follow-tags
+   ```
+3. The `Release` workflow builds Windows, macOS (x64 + arm64) and Linux, merges the
+   per-platform fragments into `latest.json`, and publishes the release together with
+   `SHA256SUMS.txt`.
 
-A running installation detects the new version within about a minute and installs it
-silently (or as soon as all downloads/conversions have finished).
+For a quick Windows-only release from your own machine, `npm run release -- --github`
+creates or extends the release as well – platform entries that already exist in the
+published `latest.json` are kept.
 
-- `npm run release -- --major` – bump major version
+Release flags:
+
+- `npm run release -- --major` / `--minor` – bump the version
 - `npm run release -- --no-bump` – rebuild and publish the current version
-- `npm run release -- --skip-build` – only regenerate `latest.json` from an existing setup
-- `npm run release -- --portable` – also build the portable EXE
-- `npm run release -- --github` – create the GitHub release and upload assets
+- `npm run release -- --skip-build` – only regenerate the feed fragment
+- `npm run release -- --portable` – also build the portable EXE (Windows)
+- `npm run release -- --github` – create/extend the GitHub release
 
 By default the app checks `https://github.com/Georg-Meinecke/yt-downloader/releases/latest/download/`
-for updates. You can point the update source at any folder or http(s) URL in
-*Settings → App updates*. The portable build and the dev mode do not self-update.
+for updates. The feed (`latest.json`) carries one entry per platform, so every
+build only ever installs its own package. You can point the update source at any
+folder or http(s) URL in *Settings → App updates*. The portable build and the dev
+mode do not self-update; on Linux the AppImage replaces itself while a `.deb`
+installation opens the release page.
 
 ## Architecture
 
 - **Electron + React + TypeScript**, built with electron-vite.
 - `src/main` – main process: download manager (`manager.ts`), yt-dlp wrapper (`ytdlp.ts`),
-  FFmpeg converter (`converter.ts`), tool discovery/repair (`binaries.ts`), updater
-  (`updater.ts`), settings/history stores, Return-YouTube-Dislike client (`ryd.ts`).
+  FFmpeg converter (`converter.ts`), tool discovery/repair (`binaries.ts`), platform
+  mapping and tool sources (`platform.ts`), child-process helpers (`proc.ts`),
+  dependency-free ZIP reader (`unzip.ts`), updater (`updater.ts`), settings/history
+  stores, Return-YouTube-Dislike client (`ryd.ts`).
 - `src/renderer` – React UI (queue, converter, settings, i18n).
 - `src/shared` – shared types and the German/English translation table.
-- `scripts` – binary fetcher, icon generator, release script.
+- `scripts` – binary fetcher (per platform), icon generator (ICO/PNG/ICNS),
+  release builder and feed assembler.
 
 There is no telemetry. The app only talks to YouTube (via yt-dlp), the Return-YouTube-Dislike
 API (video ID only, short timeout), and – if you configured one – your update source.

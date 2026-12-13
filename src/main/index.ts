@@ -12,6 +12,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
 import { resolveBinaries, binaryPaths, repairBinaries } from './binaries'
+import { toolFile } from './platform'
 import { SettingsStore, themeBackground } from './settings'
 import { HistoryStore } from './history'
 import { DownloadManager } from './manager'
@@ -58,14 +59,16 @@ if (process.platform === 'win32') {
 }
 
 /**
- * Icon für Fenster, Taskleiste und Alt-Tab.
+ * Icon für Fenster und Taskleiste.
  * Installiert liegt die Datei unter `resources/` (außerhalb des asar-Archivs,
  * weil Windows sie sonst nicht lesen kann), im Dev-Modus im Repo unter `build/`.
+ * macOS nutzt das Icon des App-Bundles und braucht keine Fensterangabe.
  */
 function windowIcon (): string | undefined {
+  const name = process.platform === 'win32' ? 'icon.ico' : 'icon.png'
   const candidates = [
-    app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : '',
-    path.join(app.getAppPath(), 'build', 'icon.ico')
+    app.isPackaged ? path.join(process.resourcesPath, name) : '',
+    path.join(app.getAppPath(), 'build', name)
   ].filter(Boolean)
   return candidates.find((file) => {
     try {
@@ -206,8 +209,8 @@ function getState (): AppState {
 
 function converterBin (): { ffmpeg: string; ffprobe: string } {
   return {
-    ffmpeg: bins.ffmpegPath ?? path.join(bins.binDir, 'ffmpeg.exe'),
-    ffprobe: bins.ffprobePath ?? path.join(bins.binDir, 'ffprobe.exe')
+    ffmpeg: bins.ffmpegPath ?? path.join(bins.binDir, toolFile('ffmpeg')),
+    ffprobe: bins.ffprobePath ?? path.join(bins.binDir, toolFile('ffprobe'))
   }
 }
 
@@ -462,8 +465,31 @@ async function autoUpdateYtDlp (): Promise<void> {
   }
 }
 
+/**
+ * Menüsteuerung.
+ *
+ * Unter Windows und Linux gibt es bewusst keine Menüleiste (F12 öffnet die
+ * Entwicklertools). macOS dagegen braucht ein echtes Anwendungsmenü, sonst
+ * funktionieren dort Cmd+C/V/X/A und Cmd+Q nicht.
+ */
+function installApplicationMenu (): void {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null)
+    return
+  }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      { role: 'fileMenu' },
+      { role: 'editMenu' },
+      { role: 'viewMenu' },
+      { role: 'windowMenu' }
+    ])
+  )
+}
+
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(null)
+  installApplicationMenu()
 
   bins = resolveBinaries()
   settingsStore = new SettingsStore()

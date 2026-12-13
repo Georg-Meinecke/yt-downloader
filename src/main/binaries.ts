@@ -7,39 +7,16 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { BinInfo, BinPaths, RepairProgress, RepairResult } from '../shared/types'
 import { fetchWithTimeout } from './http'
+import {
+  ensureExecutable,
+  MIN_SIZE_MB,
+  toolBundles,
+  toolFile,
+  type ToolId
+} from './platform'
+import { extractZipMember } from './unzip'
 
-const FFMPEG_FILES = ['ffmpeg.exe', 'ffprobe.exe'] as const
 const MB = 1024 * 1024
-
-/** Mindestgröße in MB, damit ein unvollständiger Download nicht übernommen wird. */
-const MIN_SIZE: Record<string, number> = {
-  'yt-dlp.exe': 5,
-  'ffmpeg.exe': 20,
-  'ffprobe.exe': 10,
-  'deno.exe': 10
-}
-
-/** Offizielle Quellen für die Selbstreparatur (HTTPS, ohne Hash-Prüfung). */
-const ZIP_GROUPS: Array<{
-  files: string[]
-  urls: string[]
-}> = [
-  {
-    files: [...FFMPEG_FILES],
-    urls: [
-      'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip',
-      'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
-    ]
-  },
-  {
-    files: ['deno.exe'],
-    urls: ['https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip']
-  }
-]
-
-const EXE_SOURCES: Record<string, string[]> = {
-  'yt-dlp.exe': ['https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe']
-}
 
 function isWritable (dir: string): boolean {
   try {
@@ -59,15 +36,19 @@ function findIn (dirs: string[], name: string): string | null {
 }
 
 function describe (resourceDir: string, userDir: string): BinInfo {
-  const ytDlpPath = findIn([userDir, resourceDir], 'yt-dlp.exe')
-  const ffmpegPath = findIn([resourceDir, userDir], 'ffmpeg.exe')
-  const ffprobePath = findIn([resourceDir, userDir], 'ffprobe.exe')
-  const denoPath = findIn([resourceDir, userDir], 'deno.exe')
+  const ytDlpPath = findIn([userDir, resourceDir], toolFile('yt-dlp'))
+  const ffmpegPath = findIn([resourceDir, userDir], toolFile('ffmpeg'))
+  const ffprobePath = findIn([resourceDir, userDir], toolFile('ffprobe'))
+  const denoPath = findIn([resourceDir, userDir], toolFile('deno'))
+
+  for (const file of [ytDlpPath, ffmpegPath, ffprobePath, denoPath]) {
+    if (file) ensureExecutable(file)
+  }
 
   const missing: string[] = []
-  if (!ytDlpPath) missing.push('yt-dlp.exe')
-  if (!ffmpegPath) missing.push('ffmpeg.exe')
-  if (!ffprobePath) missing.push('ffprobe.exe')
+  if (!ytDlpPath) missing.push(toolFile('yt-dlp'))
+  if (!ffmpegPath) missing.push(toolFile('ffmpeg'))
+  if (!ffprobePath) missing.push(toolFile('ffprobe'))
 
   let version: string | null = null
   if (ytDlpPath) {
@@ -113,12 +94,13 @@ export function resolveBinaries (): BinInfo {
   const userBin = path.join(app.getPath('userData'), 'bin')
   fs.mkdirSync(userBin, { recursive: true })
 
-  const ytDlpTarget = path.join(userBin, 'yt-dlp.exe')
+  const ytDlpTarget = path.join(userBin, toolFile('yt-dlp'))
   if (!fs.existsSync(ytDlpTarget)) {
-    const source = path.join(resourceBin, 'yt-dlp.exe')
+    const source = path.join(resourceBin, toolFile('yt-dlp'))
     if (fs.existsSync(source)) {
       try {
         fs.copyFileSync(source, ytDlpTarget)
+        ensureExecutable(ytDlpTarget)
       } catch (err) {
         console.error('yt-dlp konnte nicht kopiert werden:', err)
       }
@@ -132,9 +114,9 @@ export function binaryPaths (info: BinInfo): BinPaths {
   return {
     ytDlp: info.ytDlpPath,
     binDir: info.binDir,
-    ffmpeg: info.ffmpegPath ?? path.join(info.binDir, 'ffmpeg.exe'),
-    ffprobe: info.ffprobePath ?? path.join(info.binDir, 'ffprobe.exe'),
-    deno: info.denoPath ?? path.join(info.binDir, 'deno.exe')
+    ffmpeg: info.ffmpegPath ?? path.join(info.binDir, toolFile('ffmpeg')),
+    ffprobe: info.ffprobePath ?? path.join(info.binDir, toolFile('ffprobe')),
+    deno: info.denoPath ?? path.join(info.binDir, toolFile('deno'))
   }
 }
 
@@ -172,37 +154,29 @@ async function downloadFile (
   await pipeline(body, createWriteStream(dest))
 }
 
-function extractMember (zipFile: string, member: string, destDir: string): void {
-  const staging = `${zipFile}.extract`
-  fs.rmSync(staging, { recursive: true, force: true })
-  fs.mkdirSync(staging, { recursive: true })
-  execFileSync('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    `Expand-Archive -LiteralPath '${zipFile}' -DestinationPath '${staging}' -Force`
-  ], { windowsHide: true, timeout: 5 * 60 * 1000 })
-
-  const found = findDeep(staging, member)
-  if (!found) {
-    fs.rmSync(staging, { recursive: true, force: true })
-    throw new Error(`${member} wurde im Archiv nicht gefunden`)
-  }
-  fs.copyFileSync(found, path.join(destDir, member))
-  fs.rmSync(staging, { recursive: true, force: true })
-}
-
-function findDeep (dir: string, name: string): string | null {
-  const entries = fs.readdirSync(dir, { withFileTypes: true })
-  for (const entry of entries) {
-    const full = path.join(dir, entry.name)
-    if (entry.isFile() && entry.name.toLowerCase() === name) return full
-    if (entry.isDirectory()) {
-      const found = findDeep(full, name)
-      if (found) return found
+/** Lädt die erste erreichbare Quelle und prüft die Mindestgröße. */
+async function downloadFirst (
+  urls: string[],
+  target: string,
+  minSize: number,
+  onPercent: (percent: number) => void
+): Promise<void> {
+  let lastError = ''
+  for (const url of urls) {
+    try {
+      onPercent(0)
+      await downloadFile(url, target, onPercent)
+      const size = fs.statSync(target).size
+      if (size < minSize * MB) {
+        throw new Error(`Datei zu klein (${size} Bytes)`)
+      }
+      return
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err)
+      fs.rmSync(target, { force: true })
     }
   }
-  return null
+  throw new Error(lastError || 'Download fehlgeschlagen')
 }
 
 /**
@@ -225,109 +199,125 @@ export async function repairBinaries (
   fs.mkdirSync(userBin, { recursive: true })
 
   const before = resolveBinaries()
-  const missing = [...before.missing]
-  if (!before.deno) missing.push('deno.exe')
+  const wanted: ToolId[] = []
+  if (!before.ytDlpPath) wanted.push('yt-dlp')
+  if (!before.ffmpegPath) wanted.push('ffmpeg')
+  if (!before.ffprobePath) wanted.push('ffprobe')
+  if (!before.denoPath) wanted.push('deno')
+
   const repaired: string[] = []
   const failed: { file: string; error: string }[] = []
 
   // Zielordner: Ressourcen, wenn beschreibbar, sonst der userData-Ordner.
   const targetRoot = isWritable(resourceBin) ? resourceBin : userBin
 
-  const total = missing.length
+  const total = wanted.length
   let index = 0
+  /** Jede Datei zählt genau einmal im Fortschritt – auch bei Fehlern. */
+  const counted = new Set<string>()
+  const advance = (file: string): void => {
+    if (counted.has(file)) return
+    counted.add(file)
+    index += 1
+  }
 
   const emit = (file: string, phase: RepairProgress['phase'], percent?: number): void => {
     onProgress?.({ file, index, total, phase, percent })
   }
 
-  for (const file of missing) {
-    index += 1
-    const targetDir = targetRoot
-    const target = path.join(targetDir, file)
+  // 1) Kopie aus den Ressourcen – billiger als ein Download.
+  const pending: ToolId[] = []
+  for (const tool of wanted) {
+    const file = toolFile(tool)
+    const source = path.join(resourceBin, file)
+    const target = path.join(targetRoot, file)
+    if (fs.existsSync(source) && path.resolve(source) !== path.resolve(target)) {
+      advance(file)
+      emit(file, 'copy')
+      try {
+        fs.copyFileSync(source, target)
+        ensureExecutable(target)
+        repaired.push(file)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        failed.push({ file, error: message })
+        console.error(`Kopie von ${file} fehlgeschlagen:`, message)
+      }
+      continue
+    }
+    pending.push(tool)
+  }
+
+  // 2) Download von den offiziellen Quellen.
+  for (const bundle of toolBundles()) {
+    const missing = bundle.files.filter((tool) => pending.includes(tool))
+    if (missing.length === 0) continue
+
+    const names = missing.map(toolFile)
 
     try {
-      // 1) Kopie aus den Ressourcen
-      const source = path.join(resourceBin, file)
-      if (fs.existsSync(source) && path.resolve(source) !== path.resolve(target)) {
-        emit(file, 'copy')
-        fs.copyFileSync(source, target)
-        repaired.push(file)
-        continue
-      }
-
-      // 2) Download
-      const urls = EXE_SOURCES[file] ?? ZIP_GROUPS.find((group) => group.files.includes(file))?.urls ?? []
-      if (urls.length === 0) throw new Error('Keine Download-Quelle bekannt')
-
-      if (EXE_SOURCES[file]) {
-        const tmp = `${target}.download`
-        let ok = false
-        let lastError = ''
-        for (const url of urls) {
-          try {
-            emit(file, 'download', 0)
-            await downloadFile(url, tmp, (percent) => emit(file, 'download', percent))
-            const size = fs.statSync(tmp).size
-            if (size < (MIN_SIZE[file] ?? 1) * MB) {
-              throw new Error(`Datei zu klein (${size} Bytes)`)
-            }
-            ok = true
-            break
-          } catch (err) {
-            lastError = err instanceof Error ? err.message : String(err)
-            fs.rmSync(tmp, { force: true })
-          }
-        }
-        if (!ok) throw new Error(lastError || 'Download fehlgeschlagen')
-        emit(file, 'extract')
-        fs.renameSync(tmp, target)
-        repaired.push(file)
-        continue
-      }
-
-      // Zip-Gruppe: Archiv einmal laden, alle Dateien der Gruppe entpacken.
-      const group = ZIP_GROUPS.find((entry) => entry.files.includes(file))
-      if (!group) throw new Error('Keine Download-Quelle bekannt')
-      const zip = path.join(userBin, 'repair-download.zip')
-      let ok = false
-      let lastError = ''
-      for (const url of group.urls) {
-        try {
+      if (bundle.mode === 'direct') {
+        for (const tool of missing) {
+          const file = toolFile(tool)
+          advance(file)
+          const target = path.join(targetRoot, file)
+          const tmp = `${target}.download`
           emit(file, 'download', 0)
-          await downloadFile(url, zip, (percent) => emit(file, 'download', percent))
-          ok = true
-          break
-        } catch (err) {
-          lastError = err instanceof Error ? err.message : String(err)
-          fs.rmSync(zip, { force: true })
+          await downloadFirst(
+            bundle.urls,
+            tmp,
+            MIN_SIZE_MB[tool] ?? 1,
+            (percent) => emit(file, 'download', percent)
+          )
+          emit(file, 'extract')
+          fs.renameSync(tmp, target)
+          ensureExecutable(target)
+          repaired.push(file)
         }
+        continue
       }
-      if (!ok) throw new Error(lastError || 'Download fehlgeschlagen')
 
-      emit(file, 'extract')
-      for (const member of group.files) {
-        const memberTarget = path.join(targetDir, member)
-        if (fs.existsSync(memberTarget)) continue
-        extractMember(zip, member, targetDir)
-        repaired.push(member)
+      // Archiv einmal laden, dann alle fehlenden Dateien daraus entpacken.
+      const zip = path.join(userBin, `repair-${missing.join('-')}.zip`)
+      const label = names.join(', ')
+      emit(label, 'download', 0)
+      await downloadFirst(bundle.urls, zip, 1, (percent) => emit(label, 'download', percent))
+
+      for (const tool of missing) {
+        const file = toolFile(tool)
+        advance(file)
+        const target = path.join(targetRoot, file)
+        emit(file, 'extract')
+        extractZipMember(zip, file, targetRoot)
+        ensureExecutable(target)
+        repaired.push(file)
       }
       fs.rmSync(zip, { force: true })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      failed.push({ file, error: message })
-      console.error(`Reparatur von ${file} fehlgeschlagen:`, message)
+      for (const file of names) {
+        if (repaired.includes(file)) continue
+        advance(file)
+        failed.push({ file, error: message })
+      }
+      if (bundle.mode === 'archive') {
+        fs.rmSync(path.join(userBin, `repair-${missing.join('-')}.zip`), { force: true })
+      }
+      console.error(`Reparatur von ${names.join(', ')} fehlgeschlagen:`, message)
     }
   }
 
   // ffmpeg und ffprobe dürfen nicht getrennt liegen: yt-dlp sucht ffprobe im
   // ffmpeg-Ordner. Falls nötig, beide im selben Ordner vereinheitlichen.
   if (targetRoot === userBin) {
-    for (const file of FFMPEG_FILES) {
+    for (const tool of ['ffmpeg', 'ffprobe'] as const) {
+      const file = toolFile(tool)
       const inResource = path.join(resourceBin, file)
       const inUser = path.join(userBin, file)
       if (fs.existsSync(inResource) && !fs.existsSync(inUser)) {
         try {
           fs.copyFileSync(inResource, inUser)
+          ensureExecutable(inUser)
           if (!repaired.includes(file)) repaired.push(file)
         } catch {
           /* bleibt in den Ressourcen */

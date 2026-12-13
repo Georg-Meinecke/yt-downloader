@@ -8,7 +8,19 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            key: win32-x64
+          - os: macos-14
+            key: darwin-arm64
+          - os: macos-13
+            key: darwin-x64
+          - os: ubuntu-latest
+            key: linux-x64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -24,15 +36,18 @@ jobs:
         uses: actions/cache@v4
         with:
           path: bin
-          key: binaries-${{ runner.os }}-v1
+          key: binaries-${{ matrix.key }}-v1
 
       - name: Fetch binaries (yt-dlp, FFmpeg, Deno)
         run: npm run fetch:bin
 
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Build
         run: npm run build
+
+      - name: Package
+        run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false

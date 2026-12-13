@@ -5,7 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.5.0] – Unreleased
+## [1.6.0] – Unreleased
+
+### Added
+
+- **macOS support** (Intel and Apple Silicon): DMG packages with the matching bundled
+  tools, an application menu with the standard shortcuts (⌘C/V/X/A, ⌘Q) and an
+  ad-hoc code signature so the app starts on Apple Silicon.
+- **Linux support**: AppImage (all distributions) and `.deb` (Debian/Ubuntu) with the
+  matching bundled tools.
+- Platform-specific tool bundles: `yt-dlp_macos` / `yt-dlp_linux` (x64 and arm64),
+  static GPL FFmpeg/FFprobe builds and Deno for each operating system and CPU.
+- Update feed with **per-platform entries** (`platforms` in `latest.json`): Windows
+  keeps installing silently, the Linux AppImage replaces itself and restarts, macOS
+  opens the downloaded DMG, other Linux packages open the release page.
+- Icons for every platform generated from one source: `icon.ico`, `icon.png` and
+  `icon.icns` (`npm run icon`).
+
+### Changed
+
+- Tool self-repair no longer needs PowerShell: ZIP archives are read by a small
+  built-in reader that works on every platform.
+- Cancelling a download or conversion now terminates the whole process group on
+  macOS/Linux, so FFmpeg started by yt-dlp no longer keeps running.
+- GitHub Actions now build and publish **all platforms** on a tag: the release script
+  writes one fragment per platform, `assemble-release.mjs` merges them into
+  `latest.json` plus `SHA256SUMS.txt`.
+- Texts that referred to Windows only now apply to all systems (cookie locking,
+  “System” theme).
+
+## [1.5.0] – 2026-12-13
 
 ### Added
 

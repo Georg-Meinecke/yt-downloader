@@ -1,31 +1,34 @@
 import { execSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 /**
- * Baut einen neuen NSIS-Installer und veröffentlicht ihn im App-Update-Ordner.
+ * Baut die Pakete DER LAUFENDEN Plattform und schreibt ein Update-Fragment.
  *
  * Ablauf:
  *   1. Version in package.json erhöhen (standardmäßig Patch)
- *   2. `npm run build` + electron-builder (nur NSIS)
- *   3. dist/latest.json + %APPDATA%\yt-downloader\updates\latest.json schreiben
- *   4. optional mit `--github`: GitHub-Release anlegen und Installer, Portable,
- *      latest.json und SHA256SUMS.txt als Assets hochladen
+ *   2. `npm run icon` + `npm run build` + electron-builder
+ *   3. dist/feed-<platform>-<arch>.json schreiben (Fragment für latest.json)
+ *   4. lokal: Update-Ordner mit latest.json füllen (für Update-Tests)
+ *   5. optional mit `--github`: scripts/assemble-release.mjs starten, das
+ *      alle Fragmente zu latest.json zusammenführt und das Release pflegt
  *
- * Die installierte App liest latest.json, vergleicht die Version und installiert
- * das Update still im Hintergrund (`--updated /S --force-run`).
+ * Windows baut NSIS (+ optional Portable), macOS DMG/ZIP, Linux AppImage/deb.
+ * Der vollständige Update-Feed entsteht in der CI (alle Plattformen) über
+ * `node scripts/assemble-release.mjs --github`.
  *
  * Aufruf:
  *   npm run release                Patch-Version erhöhen und veröffentlichen
  *   npm run release -- --minor     Minor-Version erhöhen
  *   npm run release -- --major     Major-Version erhöhen
  *   npm run release -- --no-bump   Aktuelle Version neu bauen/veröffentlichen
- *   npm run release -- --skip-build Nur latest.json aus vorhandenem Setup schreiben
- *   npm run release -- --portable  Zusätzlich die portable EXE bauen
- *   npm run release -- --github    GitHub-Release anlegen und Assets hochladen
+ *   npm run release -- --skip-build Nur Fragment aus vorhandenen Paketen schreiben
+ *   npm run release -- --portable  Zusätzlich die portable EXE bauen (Windows)
+ *   npm run release -- --github    GitHub-Release anlegen/ergänzen
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -36,6 +39,10 @@ const major = args.has('--major')
 const minor = args.has('--minor')
 const portable = args.has('--portable')
 const github = args.has('--github')
+
+const platform = process.platform
+const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+const platformKey = `${platform}-${arch}`
 
 const pkgPath = path.join(root, 'package.json')
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
@@ -71,111 +78,152 @@ function sha512 (file) {
   })
 }
 
-function sha256 (file) {
-  const hash = createHash('sha256')
-  hash.update(fs.readFileSync(file))
-  return hash.digest('hex').toLowerCase()
+/** Installations- bzw. Datenordner der App (für den lokalen Update-Test). */
+function userDataDir () {
+  if (platform === 'win32') {
+    const appData = process.env.APPDATA || path.join(process.env.USERPROFILE ?? root, 'AppData', 'Roaming')
+    return path.join(appData, 'yt-downloader')
+  }
+  if (platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'yt-downloader')
+  }
+  const config = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config')
+  return path.join(config, 'yt-downloader')
+}
+
+/** Alle Pakete dieser Plattform für die gegebene Version. */
+function collectAssets (version) {
+  const distDir = path.join(root, 'dist')
+  const prefix = `YT-Downloader-${version}`
+  const patterns =
+    platform === 'win32'
+      ? [/\.exe$/]
+      : platform === 'darwin'
+        ? [/\.(dmg|zip)$/]
+        : [/\.(AppImage|deb)$/]
+  return fs
+    .readdirSync(distDir)
+    .filter((name) => name.startsWith(prefix))
+    .filter((name) => patterns.some((pattern) => pattern.test(name)))
+    .filter((name) => !name.endsWith('.blockmap'))
+    .sort()
+}
+
+/** Die Datei, die der Update-Loader dieser Plattform installiert. */
+function primaryAsset (version, assets) {
+  if (platform === 'win32') {
+    const name = `YT-Downloader-${version}-setup.exe`
+    return assets.includes(name) ? { name, kind: 'silent' } : null
+  }
+  if (platform === 'darwin') {
+    const name = `YT-Downloader-${version}-${arch}.dmg`
+    return assets.includes(name) ? { name, kind: 'dmg' } : null
+  }
+  const name = `YT-Downloader-${version}-${arch}.AppImage`
+  return assets.includes(name) ? { name, kind: 'appimage' } : null
+}
+
+/** Räumt alte Pakete, damit dist/ nicht unbegrenzt wächst. */
+function cleanup (version) {
+  const distDir = path.join(root, 'dist')
+  for (const name of fs.readdirSync(distDir)) {
+    if (name.startsWith('YT-Downloader-') && !name.includes(`-${version}-`)) {
+      fs.rmSync(path.join(distDir, name), { force: true })
+    }
+    if (name.startsWith('feed-') && name.endsWith('.json')) {
+      try {
+        const fragment = JSON.parse(fs.readFileSync(path.join(distDir, name), 'utf8'))
+        if (fragment.version !== version) fs.rmSync(path.join(distDir, name), { force: true })
+      } catch {
+        fs.rmSync(path.join(distDir, name), { force: true })
+      }
+    }
+  }
 }
 
 try {
   if (!skipBuild) {
-    console.log('Baue Renderer/Main …')
+    console.log('Baue Icons, Renderer/Main …')
+    execSync('npm run icon', { cwd: root, stdio: 'inherit' })
     execSync('npm run build', { cwd: root, stdio: 'inherit' })
-    console.log('\nErstelle Installer …')
-    execSync(`npx electron-builder --win nsis${portable ? ' portable' : ''}`, {
-      cwd: root,
-      stdio: 'inherit'
-    })
+
+    const targets =
+      platform === 'win32'
+        ? `--win nsis${portable ? ' portable' : ''}`
+        : platform === 'darwin'
+          ? '--mac'
+          : '--linux'
+    console.log(`\nErstelle Pakete (${platform}/${arch}) …`)
+    execSync(`npx electron-builder ${targets}`, { cwd: root, stdio: 'inherit' })
   }
 
-  const setupName = `YT-Downloader-${version}-setup.exe`
-  const setupPath = path.join(root, 'dist', setupName)
-  if (!fs.existsSync(setupPath)) {
-    throw new Error(`Installer nicht gefunden: ${setupPath}`)
+  const distDir = path.join(root, 'dist')
+  const assets = collectAssets(version)
+  if (assets.length === 0) {
+    throw new Error(`Keine Pakete für ${version} in dist/ gefunden.`)
   }
 
-  const stat = fs.statSync(setupPath)
-  const digest = await sha512(setupPath)
-  // Öffentlicher Feed (GitHub): nur Dateiname relativ zur Update-Quelle.
-  const feed = {
+  const primary = primaryAsset(version, assets)
+  if (!primary) {
+    throw new Error(`Update-Paket für ${platformKey} fehlt (${version}).`)
+  }
+
+  const primaryPath = path.join(distDir, primary.name)
+  const fragment = {
+    key: platformKey,
+    platform,
+    arch,
     version,
-    file: setupName,
-    size: stat.size,
-    sha512: digest,
+    kind: primary.kind,
+    file: primary.name,
+    size: fs.statSync(primaryPath).size,
+    sha512: await sha512(primaryPath),
+    assets,
+    builtAt: Date.now()
+  }
+
+  const fragmentPath = path.join(distDir, `feed-${platformKey}.json`)
+  fs.writeFileSync(fragmentPath, `${JSON.stringify(fragment, null, 2)}\n`, 'utf8')
+  console.log(`\nFragment: ${path.relative(root, fragmentPath)}`)
+  console.log(`  Primärpaket: ${primary.name} (${(fragment.size / (1024 * 1024)).toFixed(1)} MB)`)
+
+  // Lokaler Update-Ordner: absoluter Pfad, damit der Update-Test auch aus
+  // einem anderen Ordner heraus funktioniert.
+  const updatesDir = path.join(userDataDir(), 'updates')
+  fs.mkdirSync(updatesDir, { recursive: true })
+  const localFeed = {
+    version,
+    file: primary.name,
+    path: primaryPath,
+    size: fragment.size,
+    sha512: fragment.sha512,
     releasedAt: Date.now(),
     notes: pkg.description ?? ''
   }
+  fs.writeFileSync(
+    path.join(updatesDir, 'latest.json'),
+    `${JSON.stringify(localFeed, null, 2)}\n`,
+    'utf8'
+  )
+  console.log(`  Update-Ordner: ${updatesDir}`)
 
-  const feedJson = `${JSON.stringify(feed, null, 2)}\n`
-  const distFeed = path.join(root, 'dist', 'latest.json')
-  fs.writeFileSync(distFeed, feedJson, 'utf8')
-
-  // Lokaler Feed: absolute Pfadangabe, damit der Installer auch aus einem
-  // anderen Ordner als dem Update-Ordner gestartet werden kann.
-  const appData = process.env.APPDATA || path.join(process.env.USERPROFILE ?? root, 'AppData', 'Roaming')
-  const updatesDir = path.join(appData, 'yt-downloader', 'updates')
-  fs.mkdirSync(updatesDir, { recursive: true })
-  const localFeed = `${JSON.stringify({ ...feed, path: setupPath }, null, 2)}\n`
-  fs.writeFileSync(path.join(updatesDir, 'latest.json'), localFeed, 'utf8')
-
-  // Alte Installer aufräumen, damit dist/ nicht unbegrenzt wächst (die letzten 3 bleiben).
-  const distDir = path.join(root, 'dist')
-  const oldSetups = fs
-    .readdirSync(distDir)
-    .filter((name) => /^YT-Downloader-.*-setup\.exe$/.test(name))
-    .map((name) => ({ name, mtime: fs.statSync(path.join(distDir, name)).mtimeMs }))
-    .sort((a, b) => b.mtime - a.mtime)
-  for (const old of oldSetups.slice(3)) {
-    for (const suffix of ['', '.blockmap']) {
-      const file = path.join(distDir, `${old.name}${suffix}`)
-      if (fs.existsSync(file)) fs.rmSync(file, { force: true })
-    }
-  }
-
-  const oldPortables = fs
-    .readdirSync(distDir)
-    .filter((name) => /^YT-Downloader-.*-portable\.exe$/.test(name))
-    .map((name) => ({ name, mtime: fs.statSync(path.join(distDir, name)).mtimeMs }))
-    .sort((a, b) => b.mtime - a.mtime)
-  for (const old of oldPortables.slice(1)) {
-    fs.rmSync(path.join(distDir, old.name), { force: true })
-  }
+  cleanup(version)
 
   if (github) {
-    console.log('\nErstelle GitHub-Release …')
-    const tagName = `v${version}`
-    const portablePath = path.join(root, 'dist', `YT-Downloader-${version}-portable.exe`)
-    const assets = [setupPath, distFeed]
-    if (fs.existsSync(portablePath)) assets.push(portablePath)
-
-    const sums = assets.map((file) => `${sha256(file)} *${path.basename(file)}`)
-    const sumsPath = path.join(root, 'dist', 'SHA256SUMS.txt')
-    fs.writeFileSync(sumsPath, `${sums.join('\n')}\n`, 'utf8')
-    assets.push(sumsPath)
-
-    const assetArgs = assets.map((file) => `"${file}"`).join(' ')
-    const createCmd =
-      `gh release create "${tagName}" ${assetArgs} ` +
-      `--title "${tagName}" --notes "YT Downloader ${version}" --verify-tag`
-    try {
-      execSync(createCmd, { cwd: root, stdio: 'inherit', env: process.env })
-    } catch {
-      // Release existiert bereits (z. B. erneuter Push): Assets überschreiben.
-      execSync(`gh release upload "${tagName}" ${assetArgs} --clobber`, {
-        cwd: root,
-        stdio: 'inherit',
-        env: process.env
-      })
-    }
+    console.log('\nVeröffentliche auf GitHub …')
+    execSync('node scripts/assemble-release.mjs --github', {
+      cwd: root,
+      stdio: 'inherit',
+      env: process.env
+    })
   }
 
-  console.log('\nUpdate veröffentlicht:')
+  console.log('\nUpdate-Fragment geschrieben:')
   console.log(`  Version: ${version}`)
-  console.log(`  Setup:   ${setupPath}`)
-  console.log(`  Größe:   ${(stat.size / (1024 * 1024)).toFixed(1)} MB`)
-  console.log(`  Quelle:  ${updatesDir}`)
-  console.log('\nEine laufende Installation erkennt das Update innerhalb von etwa einer Minute')
-  console.log('und installiert es automatisch (bzw. nach Abschluss laufender Aufgaben).\n')
+  console.log(`  Plattform: ${platformKey}`)
+  console.log(`  Pakete: ${assets.join(', ')}`)
+  console.log('\nDer Feed für alle Plattformen entsteht mit')
+  console.log('  node scripts/assemble-release.mjs --github\n')
 } catch (err) {
   restoreVersion()
   console.error(`\nRelease fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}\n`)

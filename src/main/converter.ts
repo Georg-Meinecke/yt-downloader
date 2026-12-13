@@ -1,5 +1,5 @@
 import { BrowserWindow, Notification, shell } from 'electron'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
@@ -13,18 +13,11 @@ import {
 } from '../shared/types'
 import { translate } from '../shared/i18n'
 import { probeMedia } from './ffprobe'
+import { killTree, spawnTool } from './proc'
 
 interface ActiveConvert {
   proc: ChildProcess
   canceled: boolean
-}
-
-function killTree (pid: number): void {
-  if (process.platform === 'win32') {
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true })
-  } else {
-    try { process.kill(pid, 'SIGKILL') } catch { /* ignore */ }
-  }
 }
 
 function formatEta (seconds: number): string | undefined {
@@ -367,7 +360,7 @@ export class ConvertManager extends EventEmitter {
     job.errorVars = undefined
     this.emitUpdate(true)
 
-    const proc = spawn(ffmpeg, args, { windowsHide: true })
+    const proc = spawnTool(ffmpeg, args)
     const active: ActiveConvert = { proc, canceled: false }
     this.active.set(job.id, active)
 

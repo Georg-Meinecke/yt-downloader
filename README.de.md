@@ -2,10 +2,11 @@
 
 [![Release](https://img.shields.io/github/v/release/Georg-Meinecke/yt-downloader)](https://github.com/Georg-Meinecke/yt-downloader/releases)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-gelb.svg)](LICENSE)
-[![Plattform](https://img.shields.io/badge/Plattform-Windows%2010%20%7C%2011-blau.svg)](#download)
+[![Plattform](https://img.shields.io/badge/Plattform-Windows%20%7C%20macOS%20%7C%20Linux-blau.svg)](#download)
 
-Desktop-App (Windows) für **YouTube-Downloads** und **lokale Datei-Konvertierung**. Ein Link,
-drei Download-Modi – dazu ein Konverter-Tab, Themes, Deutsch/Englisch und persistenter Verlauf.
+Desktop-App für **YouTube-Downloads** und **lokale Datei-Konvertierung** unter Windows,
+macOS und Linux. Ein Link, drei Download-Modi – dazu ein Konverter-Tab, Themes,
+Deutsch/Englisch und persistenter Verlauf.
 
 <p align="center">
   <img src="docs/screenshots/download.png" alt="Downloader-Ansicht" width="360">
@@ -17,13 +18,27 @@ drei Download-Modi – dazu ein Konverter-Tab, Themes, Deutsch/Englisch und pers
 
 ## Download
 
-Den neuesten Installer auf der [Releases-Seite](https://github.com/Georg-Meinecke/yt-downloader/releases):
+Passendes Paket auf der [Releases-Seite](https://github.com/Georg-Meinecke/yt-downloader/releases):
 
-- `YT-Downloader-<version>-setup.exe` – Installer (empfohlen)
-- `YT-Downloader-<version>-portable.exe` – portable Einzeldatei
+| Plattform | Datei |
+|---|---|
+| Windows 10/11 (x64) | `YT-Downloader-<version>-setup.exe` – Installer (empfohlen) |
+| Windows 10/11 (x64) | `YT-Downloader-<version>-portable.exe` – portable Einzeldatei |
+| macOS (Apple Silicon) | `YT-Downloader-<version>-arm64.dmg` |
+| macOS (Intel) | `YT-Downloader-<version>-x64.dmg` |
+| Linux (x64) | `YT-Downloader-<version>-x64.AppImage` (alle Distributionen) |
+| Linux (Debian/Ubuntu) | `YT-Downloader-<version>-x64.deb` |
 
-Windows 10/11, x64. Noch kein Code-Signing, daher warnt SmartScreen beim ersten Start –
-bei „Weitere Informationen“ → „Trotzdem ausführen“, wenn du der Datei vertraust.
+**Es gibt noch kein Code-Signing**, daher meldet jedes System beim ersten Start eine
+Warnung:
+
+- **Windows:** SmartScreen – „Weitere Informationen“ → „Trotzdem ausführen“.
+- **macOS:** Gatekeeper blockiert Apps von unbekannten Entwicklern – Rechtsklick auf
+  die App → **Öffnen** → „Öffnen“ (das Bundle ist nur ad-hoc signiert, auf Apple
+  Silicon zwingend, zum Ausführen ausreichend).
+- **Linux:** Falls das AppImage nicht startet, `chmod +x YT-Downloader-*.AppImage`
+  ausführen; manche Distributionen verlangen zusätzlich User-Namespaces für den
+  Electron-Sandbox (sonst `--no-sandbox`).
 
 ## Funktionen
 
@@ -54,100 +69,139 @@ im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video
   Qualitätsprofil (CRF 18/23/28), Auflösung, Audio-Bitrate, Metadaten und Batch-Queue.
 - **Darstellung:** Dunkel, Hell, AMOLED oder System – plus fünf Akzentfarben. Sprache
   (Deutsch/Englisch) und Theme werden sofort übernommen. Das eigene Icon erscheint in
-  Fenster, Taskleiste, Alt-Tab und Verknüpfungen.
+  Fenster, Taskleiste/Dock, Alt-Tab und Verknüpfungen.
 - **Werkzeuge:** yt-dlp-Update per Klick, Update-Check (höchstens 1×/24 h), App-Datenordner
   öffnen, Einstellungen zurücksetzen.
-- **App-Updates:** Die installierte Version prüft jede Minute einen Update-Ordner
-  (oder optional eine http(s)-URL) und installiert neue Versionen still im Hintergrund.
+- **App-Updates:** Die installierte Version prüft etwa einmal pro Minute `latest.json`
+  (standardmäßig GitHub-Releases) und installiert neue Versionen im Hintergrund: auf
+  Windows still, auf Linux automatisch (AppImage ersetzt sich selbst), auf macOS wird
+  das heruntergeladene Update-DMG geöffnet, damit du die App in den Programme-Ordner
+  ziehen kannst. Einstellungen und Verlauf bleiben erhalten; laufende Aufträge werden
+  vorher abgeschlossen.
 
 ## So werden die Werkzeuge bereitgestellt
 
-Der Installer bringt **yt-dlp**, **FFmpeg/FFprobe** und **Deno** mit (Setup rund 265 MB),
-damit die App direkt nach der Installation offline funktioniert. Beim ersten Start wird
-`yt-dlp.exe` nach `%APPDATA%\yt-downloader\bin` kopiert (dort kann `yt-dlp -U` schreiben),
-FFmpeg/Deno werden aus den App-Ressourcen genutzt.
+Jeder Installer bringt die Werkzeuge **für seine eigene Plattform** mit – **yt-dlp**,
+**FFmpeg/FFprobe** und **Deno** (unter Windows rund 265 MB), damit die App direkt nach
+der Installation offline funktioniert. Beim ersten Start wird `yt-dlp` in den
+schreibbaren App-Datenordner kopiert (dort kann `yt-dlp -U` schreiben), FFmpeg/Deno
+werden aus den App-Ressourcen genutzt:
 
-Falls eine Werkzeug-Datei fehlt (z. B. von einem Antivirus gelöscht), erkennt das das die App
+| Plattform | Werkzeuge |
+|---|---|
+| Windows | `yt-dlp.exe`, `ffmpeg.exe`/`ffprobe.exe` (BtbN-GPL-Build), `deno.exe` |
+| macOS (x64/arm64) | `yt-dlp_macos`, `ffmpeg`/`ffprobe` (statischer GPL-Build), `deno` |
+| Linux (x64/arm64) | `yt-dlp_linux`, `ffmpeg`/`ffprobe` (statischer GPL-Build), `deno` |
+
+Falls eine Werkzeug-Datei fehlt (z. B. von einem Antivirus gelöscht), erkennt das die App
 und bietet **„Jetzt reparieren“** im Banner und unter *Einstellungen → Werkzeuge* an. Die
-Reparatur kopiert die Datei aus den App-Ressourcen, falls möglich, und lädt sie sonst von der
-offiziellen Quelle per HTTPS nach. FFmpeg und FFprobe werden immer zusammen im selben Ordner
+Reparatur kopiert die Datei aus den App-Ressourcen, falls möglich, und lädt sie sonst von
+der offiziellen Quelle per HTTPS nach – auf jeder Plattform, ganz ohne PowerShell oder
+andere Systemwerkzeuge. FFmpeg und FFprobe werden immer zusammen im selben Ordner
 gehalten, weil yt-dlp `ffprobe` neben `ffmpeg` sucht.
 
 <p align="center">
   <img src="docs/screenshots/settings-tools.png" alt="Einstellungen → Werkzeuge" width="720">
 </p>
 
-Optional trägt der Installer die mitgelieferten Werkzeuge in deinen **Benutzer-`PATH`** ein
-(keine Adminrechte nötig) – aber nur, wenn `yt-dlp`/`ffmpeg` auf dem System noch nicht
-gefunden werden. Dadurch sind sie auch für andere Programme und die Kommandozeile nutzbar.
-Der Eintrag wird bei der Deinstallation entfernt; Windows übernimmt `PATH`-Änderungen erst
-nach der nächsten Anmeldung bzw. dem Explorer-Neustart.
+**Nur unter Windows:** optional trägt der Installer die mitgelieferten Werkzeuge in
+deinen **Benutzer-`PATH`** ein (keine Adminrechte nötig) – aber nur, wenn `yt-dlp`/`ffmpeg`
+auf dem System noch nicht gefunden werden. Dadurch sind sie auch für andere Programme und
+die Kommandozeile nutzbar. Der Eintrag wird bei der Deinstallation entfernt; Windows
+übernimmt `PATH`-Änderungen erst nach der nächsten Anmeldung bzw. dem Explorer-Neustart.
+Unter macOS/Linux liegen die Werkzeuge im App-Bundle – trage diesen Ordner selbst in
+deinen `PATH` ein, wenn du sie von der Kommandozeile aufrufen möchtest.
 
 ### Cookies aus Browsern
 
 Für Altersbeschränkungen oder Bot-Schutz in den Einstellungen „Cookies aus Browser“
 aktivieren – unterstützt werden Chrome, Edge, Firefox, Brave, Chromium, Opera, Vivaldi und
 Whale. **Firefox funktioniert auch bei laufendem Browser**; die Chromium-Browser müssen
-geschlossen sein, weil Windows die Cookie-Datei sonst exklusiv sperrt (die App meldet das
-dann ausdrücklich).
+geschlossen sein, weil das Betriebssystem die Cookie-Datei sonst exklusiv sperrt (die App
+meldet das dann ausdrücklich).
 
 ## Selbst bauen
 
-```bat
+Node.js 20+ erforderlich (24 empfohlen).
+
+```sh
 npm install
 npm run fetch:bin
 npm run dev
 ```
 
-`fetch:bin` lädt `yt-dlp.exe`, `ffmpeg.exe`/`ffprobe.exe` und `deno.exe` nach `bin/`. Deno
-wird von yt-dlp für die vollständige YouTube-Extraktion benötigt. Falls PowerShell `npm`
-blockiert, `npm.cmd run dev` verwenden.
+`fetch:bin` lädt die Werkzeuge **für deine Plattform** nach `bin/` – Windows bekommt
+`yt-dlp.exe`, `ffmpeg.exe`/`ffprobe.exe`, `deno.exe`, macOS/Linux dieselben Werkzeuge
+ohne `.exe` (macOS das universelle `yt-dlp_macos`, Linux den passenden x64/arm64-Build).
+Deno wird von yt-dlp für die vollständige YouTube-Extraktion benötigt. Falls PowerShell
+`npm` blockiert, `npm.cmd run dev` verwenden.
 
-Produktions-Build:
+Produktions-Build für die aktuelle Plattform:
 
-```bat
+```sh
 npm run dist
 ```
 
 Ergebnis in `dist/`:
 
-- `YT-Downloader-<version>-setup.exe` – Installer
-- `YT-Downloader-<version>-portable.exe` – portable EXE
+| Plattform | Ausgabe |
+|---|---|
+| Windows | `YT-Downloader-<version>-setup.exe`, `…-portable.exe` |
+| macOS | `YT-Downloader-<version>-arm64.dmg` (bzw. `-x64`), `….zip` |
+| Linux | `YT-Downloader-<version>-x64.AppImage`, `….deb` |
+
+`npm run dist:win`, `npm run dist:mac` und `npm run dist:linux` sind gleichwertige
+Kurzformen; macOS-/Linux-Pakete lassen sich nur auf dem jeweiligen Betriebssystem bauen.
 
 ## Release veröffentlichen
 
-```bat
-npm run release -- --minor
-```
+Releases werden für **alle Plattformen** von GitHub Actions gebaut:
 
-Das Skript erhöht die Version, baut den Installer und schreibt `latest.json` (mit SHA-512)
-nach `dist/` sowie nach `%APPDATA%\yt-downloader\updates\`. Mit `--github` wird zusätzlich
-ein GitHub-Release angelegt und Installer, Portable, `latest.json` und `SHA256SUMS.txt`
-als Assets hochgeladen.
+1. Version erhöhen und Changelog-Eintrag schreiben:
+   ```sh
+   npm run release -- --minor     # erhöht package.json und baut die lokalen Pakete
+   ```
+2. `CHANGELOG.md` aktualisieren, committen, taggen und pushen:
+   ```sh
+   git add -A && git commit -m "Release <version>"
+   git tag v<version>
+   git push --follow-tags
+   ```
+3. Der `Release`-Workflow baut Windows, macOS (x64 + arm64) und Linux, führt die
+   Fragment-Dateien zu `latest.json` zusammen und veröffentlicht das Release samt
+   `SHA256SUMS.txt`.
 
-Eine laufende Installation erkennt das Update innerhalb von etwa einer Minute und
-installiert es automatisch (bzw. sobald alle Aufträge abgeschlossen sind).
+Für ein schnelles Windows-only-Release von deinem Rechner erzeugt
+`npm run release -- --github` das Release ebenfalls – bereits vorhandene
+Plattform-Einträge im veröffentlichten `latest.json` bleiben dabei erhalten.
 
-- `npm run release -- --major` – Major-Version erhöhen
+Release-Flags:
+
+- `npm run release -- --major` / `--minor` – Version erhöhen
 - `npm run release -- --no-bump` – aktuelle Version neu bauen/veröffentlichen
-- `npm run release -- --skip-build` – nur `latest.json` aus vorhandenem Setup schreiben
-- `npm run release -- --portable` – zusätzlich die portable EXE bauen
-- `npm run release -- --github` – GitHub-Release anlegen und Assets hochladen
+- `npm run release -- --skip-build` – nur das Update-Fragment neu schreiben
+- `npm run release -- --portable` – zusätzlich die portable EXE bauen (Windows)
+- `npm run release -- --github` – GitHub-Release anlegen/ergänzen
 
 Standardmäßig prüft die App `https://github.com/Georg-Meinecke/yt-downloader/releases/latest/download/`
-auf Updates. Die Update-Quelle lässt sich in den Einstellungen unter **App-Updates** als
-Ordner oder `http(s)`-Adresse eintragen. Portable-Version und Entwicklungsmodus
-aktualisieren sich nicht automatisch.
+auf Updates. Der Feed (`latest.json`) enthält pro Plattform einen Eintrag, sodass jede
+Installation nur ihr eigenes Paket installiert. Die Update-Quelle lässt sich in den
+Einstellungen unter **App-Updates** als Ordner oder `http(s)`-Adresse eintragen.
+Portable-Version und Entwicklungsmodus aktualisieren sich nicht automatisch; unter
+Linux ersetzt sich nur das AppImage, eine `.deb`-Installation öffnet die Release-Seite.
 
 ## Architektur
 
 - **Electron + React + TypeScript**, gebaut mit electron-vite.
 - `src/main` – Hauptprozess: Download-Manager (`manager.ts`), yt-dlp-Wrapper (`ytdlp.ts`),
   FFmpeg-Konverter (`converter.ts`), Werkzeug-Erkennung/-Reparatur (`binaries.ts`),
-  Updater (`updater.ts`), Settings-/Verlauf-Speicher, Return-YouTube-Dislike-Client (`ryd.ts`).
+  Plattform-Mapping und Werkzeug-Quellen (`platform.ts`), Child-Prozess-Helfer
+  (`proc.ts`), ZIP-Leser ohne Abhängigkeiten (`unzip.ts`), Updater (`updater.ts`),
+  Settings-/Verlauf-Speicher, Return-YouTube-Dislike-Client (`ryd.ts`).
 - `src/renderer` – React-UI (Warteschlange, Konverter, Einstellungen, i18n).
 - `src/shared` – gemeinsame Typen und die Übersetzungstabelle Deutsch/Englisch.
-- `scripts` – Binary-Fetcher, Icon-Generator, Release-Skript.
+- `scripts` – Binary-Fetcher (plattformabhängig), Icon-Generator (ICO/PNG/ICNS),
+  Release-Build und Feed-Zusammenführung.
 
 Es gibt keine Telemetrie. Die App spricht nur mit YouTube (über yt-dlp), der
 Return-YouTube-Dislike-API (nur Video-ID, mit Timeout) und – sofern eingestellt – deiner

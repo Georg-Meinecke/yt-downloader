@@ -1,5 +1,5 @@
 import { BrowserWindow, Notification, shell } from 'electron'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
@@ -15,6 +15,7 @@ import type {
 import { translate } from '../shared/i18n'
 import { buildDownloadArgs, mapError, type MappedError } from './ytdlp'
 import { createZip, ZipCanceledError } from './zip'
+import { killTree, spawnTool } from './proc'
 
 interface ActiveDownload {
   proc: ChildProcess
@@ -37,14 +38,6 @@ class BundlePartError extends Error {
   ) {
     super(mapped.key)
     this.name = 'BundlePartError'
-  }
-}
-
-function killTree (pid: number): void {
-  if (process.platform === 'win32') {
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true })
-  } else {
-    try { process.kill(pid, 'SIGKILL') } catch { /* ignore */ }
   }
 }
 
@@ -349,7 +342,7 @@ export class DownloadManager extends EventEmitter {
     }
 
     this.running.add(job.id)
-    const proc = spawn(bins.ytDlp, args, { windowsHide: true })
+    const proc = spawnTool(bins.ytDlp, args)
     const activeDownload: ActiveDownload = { proc, canceled: false }
     this.active.set(job.id, activeDownload)
     this.emitUpdate(true)
@@ -745,7 +738,7 @@ export class DownloadManager extends EventEmitter {
   ): Promise<PartResult> {
     return new Promise((resolve) => {
       const { ytDlp } = this.getBin()
-      const proc = spawn(ytDlp, args, { windowsHide: true })
+      const proc = spawnTool(ytDlp, args)
       const activeDownload: ActiveDownload = { proc, canceled: false }
       this.active.set(job.id, activeDownload)
       job.status = 'downloading'
