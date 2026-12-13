@@ -1,0 +1,32 @@
+{
+  "name": "yt-downloader",
+  "version": "1.4.0",
+  "description": "YouTube-Downloader und Datei-Konverter mit Themes, Untertiteln, Playlists und Verlauf",
+  "main": "out/main/index.js",
+  "private": true,
+  "author": "YT Downloader",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "fetch:bin": "node scripts/fetch-binaries.mjs",
+    "icon": "node scripts/make-icon.mjs",
+    "dist": "npm run build && electron-builder",
+    "dist:portable": "npm run build && electron-builder --win portable",
+    "release": "node scripts/release.mjs",
+    "release:no-bump": "node scripts/release.mjs --no-bump"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.0.0"
+  }
+}

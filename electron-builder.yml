@@ -1,0 +1,43 @@
+appId: com.ytdownloader.app
+productName: YT Downloader
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: bin
+    to: bin
+    filter:
+      - '*.exe'
+  - from: build/icon.ico
+    to: icon.ico
+asar: true
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: YT-Downloader-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: YT Downloader
+  uninstallDisplayName: ${productName} ${version}
+  runAfterFinish: true
+  installerLanguages:
+    - de_DE
+    - en_US
+  multiLanguageInstaller: true
+  artifactName: YT-Downloader-${version}-setup.${ext}
+portable:
+  artifactName: YT-Downloader-${version}-portable.${ext}

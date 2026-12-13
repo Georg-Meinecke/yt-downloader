@@ -1,0 +1,387 @@
+export type Mode = 'video' | 'audio' | 'both'
+export type VideoContainer = 'mp4' | 'webm'
+export type AudioFormat = 'mp3' | 'm4a' | 'wav' | 'flac'
+export type BothContainer = 'mkv' | 'mp4'
+export type CookiesBrowser =
+  | 'none'
+  | 'brave'
+  | 'chrome'
+  | 'chromium'
+  | 'edge'
+  | 'firefox'
+  | 'opera'
+  | 'vivaldi'
+  | 'whale'
+
+/**
+ * Alle von yt-dlp unterstützten Browser (Reihenfolge bestimmt das Dropdown).
+ * `safari` fehlt bewusst – das gibt es nur auf macOS.
+ */
+export const COOKIES_BROWSERS: CookiesBrowser[] = [
+  'none',
+  'chrome',
+  'edge',
+  'firefox',
+  'brave',
+  'chromium',
+  'opera',
+  'vivaldi',
+  'whale'
+]
+export type Language = 'de' | 'en'
+export type ThemeName = 'dark' | 'light' | 'amoled' | 'system'
+export type Accent = 'red' | 'blue' | 'violet' | 'green' | 'pink'
+export type SubtitleSetting = 'none' | 'de' | 'en' | 'both'
+export type PlaylistMode = 'single' | 'all'
+export type ConvertQuality = 'high' | 'balanced' | 'small'
+export type ThumbnailFormat = 'jpg' | 'png' | 'webp'
+export type BundlePartId = 'video' | 'audio' | 'both'
+export type ImageFormat = 'jpg' | 'png' | 'webp' | 'bmp'
+
+/** „Alles herunterladen“: Video, Audio, Video+Audio, Untertitel und Thumbnail. */
+export interface BundleOptions {
+  /** Ein ZIP pro Video statt loser Einzeldateien. */
+  zip: boolean
+  thumbnailFormat: ThumbnailFormat
+}
+
+export interface BundleStage {
+  partIndex: number
+  partCount: number
+  part: BundlePartId | 'zip'
+}
+
+export interface PlaylistEntry {
+  id: string
+  title: string
+  url: string
+  duration: number
+  thumbnail: string
+}
+
+/** Zusatzinfos zum analysierten Video – nur gesetzt, wenn der Wert vorliegt. */
+export interface VideoDetails {
+  /** Upload-Datum (ms, lokal) – aus `timestamp` oder `upload_date`. */
+  uploadDate?: number
+  /** Upload-Datum als `YYYYMMDD`-Text (Fallback ohne Uhrzeit). */
+  uploadDateText?: string
+  likeCount?: number
+  /** Geschätzte Dislikes (Return-YouTube-Dislike-API). */
+  dislikeCount?: number
+  /** true, wenn `dislikeCount` geschätzt ist (externe Quelle). */
+  dislikeEstimated?: boolean
+  /** Like-Ratio 0–5 (nur externe Quelle). */
+  rating?: number
+  commentCount?: number
+  followerCount?: number
+  channelUrl?: string
+  verified?: boolean
+  category?: string
+  tags?: string[]
+  language?: string
+  width?: number
+  height?: number
+  fps?: number
+  /** Bitrate der besten Video-Audio-Kombination in kbit/s. */
+  tbr?: number
+  availability?: string
+  /** 0 = ohne Altersbeschränkung, sonst Mindestalter. */
+  ageLimit?: number
+  liveStatus?: string
+  description?: string
+}
+
+export interface VideoInfo {
+  id: string
+  title: string
+  channel: string
+  duration: number
+  thumbnail: string
+  viewCount?: number
+  webpageUrl: string
+  extractor?: string
+  isPlaylist?: boolean
+  playlistTitle?: string
+  playlistCount?: number
+  entries?: PlaylistEntry[]
+  details?: VideoDetails
+}
+
+export interface DownloadRequest {
+  url: string
+  title: string
+  /** Video-ID (für eindeutige Dateinamen, z. B. ZIP). */
+  videoId?: string
+  thumbnail?: string
+  mode: Mode
+  /** maximale Höhe in Pixeln, 0 = beste verfügbare */
+  quality: number
+  videoContainer: VideoContainer
+  audioFormat: AudioFormat
+  bothContainer: BothContainer
+  embedMeta: boolean
+  embedThumbnail: boolean
+  /** Thumbnail zusätzlich als Bilddatei neben dem Download speichern. */
+  saveThumbnail?: boolean
+  thumbnailFormat?: ThumbnailFormat
+  /** Alle Dateien dieses Auftrags nach dem Download in eine ZIP packen. */
+  zip?: boolean
+  /** Gesetzt, wenn dieser Job ein „Alles herunterladen“-Bundle ausführt. */
+  bundle?: BundleOptions
+  playlistTitle?: string
+}
+
+export type JobStatus =
+  | 'queued'
+  | 'downloading'
+  | 'processing'
+  | 'done'
+  | 'error'
+  | 'canceled'
+
+export interface Job {
+  id: string
+  request: DownloadRequest
+  status: JobStatus
+  progress: number
+  speed?: string
+  eta?: string
+  filePath?: string
+  error?: string
+  errorKey?: string
+  errorDetail?: string
+  errorVars?: Record<string, string | number>
+  createdAt: number
+  finishedAt?: number
+  /** Fortschritt innerhalb eines Alles-Downloads. */
+  bundleStage?: BundleStage
+}
+
+export interface Settings {
+  language: Language
+  theme: ThemeName
+  accent: Accent
+  outDir: string
+  defaultMode: Mode
+  defaultQuality: number
+  filenameTemplate: string
+  cookiesBrowser: CookiesBrowser
+  embedMeta: boolean
+  embedThumbnail: boolean
+  saveThumbnail: boolean
+  thumbnailFormat: ThumbnailFormat
+  /** Standard für „Alle Dateien als ZIP“ in der Download-Leiste. */
+  zipDownloads: boolean
+  maxParallel: number
+  notifyOnDone: boolean
+  subtitles: SubtitleSetting
+  autoUpdateYtDlp: boolean
+  playlistMode: PlaylistMode
+  saveHistory: boolean
+  lastUpdateCheck: number
+  convertOutDir: string
+  convertSuffix: string
+  convertQuality: ConvertQuality
+  convertOverwrite: boolean
+  convertTarget: ConvertTargetId
+  /** Leer = Standardordner (%APPDATA%\yt-downloader\updates). Ordner oder http(s)-URL. */
+  updateSource: string
+  /** Neue App-Versionen im Hintergrund installieren und neu starten. */
+  autoInstallUpdates: boolean
+}
+
+export type UpdatePhase =
+  | 'disabled'
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'installing'
+  | 'error'
+
+export type UpdateDisabledReason = 'dev' | 'portable' | 'platform'
+
+export interface UpdateState {
+  phase: UpdatePhase
+  currentVersion: string
+  latestVersion: string | null
+  source: string
+  autoInstall: boolean
+  progress?: number
+  error?: string
+  checkedAt?: number
+  canInstall: boolean
+  disabledReason?: UpdateDisabledReason
+}
+
+export interface BinInfo {
+  ok: boolean
+  binDir: string
+  ytDlpPath: string
+  ytDlpVersion: string | null
+  ffmpeg: boolean
+  deno: boolean
+  missing: string[]
+  ffprobePath?: string
+}
+
+export interface AppState {
+  settings: Settings
+  jobs: Job[]
+  history: Job[]
+  convertJobs: ConvertJob[]
+  bins: BinInfo
+  version: string
+  update: UpdateState
+}
+
+export interface UpdateResult {
+  ok: boolean
+  version: string | null
+  message: string
+}
+
+/* ---------------- Konverter ---------------- */
+
+export type ConvertTargetId =
+  | 'mp4'
+  | 'mkv'
+  | 'webm'
+  | 'mov'
+  | 'mp3'
+  | 'm4a'
+  | 'wav'
+  | 'flac'
+  | 'ogg'
+  | 'jpg'
+  | 'png'
+  | 'webp'
+  | 'bmp'
+
+export type ConvertKind = 'video' | 'audio' | 'image'
+
+export interface ConvertTargetDef {
+  id: ConvertTargetId
+  kind: ConvertKind
+  ext: string
+  labelKey: string
+  needsBitrate: boolean
+  remux?: boolean
+}
+
+export const CONVERT_TARGETS: ConvertTargetDef[] = [
+  { id: 'mp4', kind: 'video', ext: 'mp4', labelKey: 'convTarget.mp4', needsBitrate: false },
+  { id: 'mkv', kind: 'video', ext: 'mkv', labelKey: 'convTarget.mkv', needsBitrate: false, remux: true },
+  { id: 'webm', kind: 'video', ext: 'webm', labelKey: 'convTarget.webm', needsBitrate: false },
+  { id: 'mov', kind: 'video', ext: 'mov', labelKey: 'convTarget.mov', needsBitrate: false },
+  { id: 'mp3', kind: 'audio', ext: 'mp3', labelKey: 'convTarget.mp3', needsBitrate: true },
+  { id: 'm4a', kind: 'audio', ext: 'm4a', labelKey: 'convTarget.m4a', needsBitrate: true },
+  { id: 'wav', kind: 'audio', ext: 'wav', labelKey: 'convTarget.wav', needsBitrate: false },
+  { id: 'flac', kind: 'audio', ext: 'flac', labelKey: 'convTarget.flac', needsBitrate: false },
+  { id: 'ogg', kind: 'audio', ext: 'ogg', labelKey: 'convTarget.ogg', needsBitrate: true },
+  { id: 'jpg', kind: 'image', ext: 'jpg', labelKey: 'convTarget.jpg', needsBitrate: false },
+  { id: 'png', kind: 'image', ext: 'png', labelKey: 'convTarget.png', needsBitrate: false },
+  { id: 'webp', kind: 'image', ext: 'webp', labelKey: 'convTarget.webp', needsBitrate: false },
+  { id: 'bmp', kind: 'image', ext: 'bmp', labelKey: 'convTarget.bmp', needsBitrate: false }
+]
+
+export interface MediaInfo {
+  path: string
+  name: string
+  size: number
+  duration: number
+  hasVideo: boolean
+  hasAudio: boolean
+  isImage: boolean
+  width?: number
+  height?: number
+  videoCodec?: string
+  audioCodec?: string
+  bitrate?: number
+  channels?: number
+}
+
+export interface ProbeResult {
+  path: string
+  name: string
+  info?: MediaInfo
+  error?: string
+}
+
+export interface ConvertRequest {
+  inputPath: string
+  target: ConvertTargetId
+  quality: ConvertQuality
+  /** 0 = Originalauflösung */
+  maxHeight: number
+  audioBitrate: number
+  metadata: boolean
+  /** Sekunden; 0 = erstes Frame. Nur für Video → Bild relevant. */
+  frameTime: number
+}
+
+export interface ConvertJob {
+  id: string
+  inputPath: string
+  inputName: string
+  duration: number
+  sourceHeight?: number
+  sourceIsImage?: boolean
+  target: ConvertTargetId
+  quality: ConvertQuality
+  maxHeight: number
+  audioBitrate: number
+  metadata: boolean
+  frameTime: number
+  outputPath?: string
+  status: JobStatus
+  progress: number
+  speed?: string
+  eta?: string
+  outputSize?: number
+  error?: string
+  errorKey?: string
+  errorVars?: Record<string, string | number>
+  errorDetail?: string
+  createdAt: number
+}
+
+/* ---------------- API ---------------- */
+
+export interface Api {
+  getState(): Promise<AppState>
+  fetchInfo(url: string, playlistMode: PlaylistMode): Promise<VideoInfo>
+  addDownload(req: DownloadRequest): Promise<Job>
+  addDownloads(reqs: DownloadRequest[]): Promise<Job[]>
+  addBundles(reqs: DownloadRequest[]): Promise<Job[]>
+  cancel(id: string): Promise<void>
+  retry(id: string): Promise<void>
+  remove(id: string): Promise<void>
+  clearHistory(): Promise<void>
+  removeHistory(id: string): Promise<void>
+  updateSettings(patch: Partial<Settings>): Promise<Settings>
+  resetSettings(): Promise<Settings>
+  chooseFolder(): Promise<string | null>
+  openPath(p: string): Promise<void>
+  showItem(p: string): Promise<void>
+  openDataDir(): Promise<void>
+  updateYtDlp(): Promise<UpdateResult>
+  readClipboard(): Promise<string>
+  chooseMediaFiles(): Promise<string[]>
+  probeMedia(paths: string[]): Promise<ProbeResult[]>
+  convertAdd(req: ConvertRequest): Promise<ConvertJob>
+  convertCancel(id: string): Promise<void>
+  convertRetry(id: string): Promise<void>
+  convertRemove(id: string): Promise<void>
+  checkAppUpdate(): Promise<UpdateState>
+  installAppUpdate(): Promise<UpdateState>
+  openUpdateDir(): Promise<void>
+  getPathForFile(file: unknown): string
+  onQueue(cb: (jobs: Job[]) => void): () => void
+  onHistory(cb: (jobs: Job[]) => void): () => void
+  onConvertQueue(cb: (jobs: ConvertJob[]) => void): () => void
+  onToast(cb: (message: string) => void): () => void
+  onUpdate(cb: (state: UpdateState) => void): () => void
+}
