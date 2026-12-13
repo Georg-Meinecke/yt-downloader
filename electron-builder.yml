@@ -15,6 +15,9 @@ extraResources:
   - from: build/icon.png
     to: icon.png
 asar: true
+# Kein automatisches Veröffentlichen über electron-builder – das Release wird
+# von scripts/assemble-release.mjs gepflegt (eigener latest.json-Feed).
+publish: null
 # macOS: ad-hoc signieren, damit die App auf Apple Silicon startet.
 afterPack: build/afterPack.mjs
 
