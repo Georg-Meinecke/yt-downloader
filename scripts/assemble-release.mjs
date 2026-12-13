@@ -41,6 +41,20 @@ function sha256 (file) {
   return hash.digest('hex').toLowerCase()
 }
 
+/** Liest den CHANGELOG-Abschnitt einer Version als Release-Notizen. */
+function changelogNotes (version) {
+  try {
+    const text = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
+    const blocks = text.split(/^## \[/m)
+    const block = blocks.find((part) => part.startsWith(`${version}]`))
+    if (!block) return null
+    const body = block.replace(/^[^\n]*\n/, '').trim()
+    return body.length > 0 ? body : null
+  } catch {
+    return null
+  }
+}
+
 function readFragments () {
   const files = fs
     .readdirSync(distDir)
@@ -136,10 +150,14 @@ async function main () {
     .map((file) => `"${file}"`)
     .join(' ')
 
+  const notes = changelogNotes(version) ?? pkg.description ?? `YT Downloader ${version}`
+  const notesPath = path.join(distDir, 'RELEASE_NOTES.md')
+  fs.writeFileSync(notesPath, `${notes}\n`, 'utf8')
+
   console.log(`\nVeröffentliche ${tag} mit ${upload.split(' ').length} Datei(en) …`)
   try {
     execSync(
-      `gh release create "${tag}" ${upload} --title "${tag}" --notes "YT Downloader ${version}" --verify-tag`,
+      `gh release create "${tag}" ${upload} --title "${tag}" --notes-file "${notesPath}" --verify-tag`,
       { cwd: root, stdio: 'inherit', env: process.env }
     )
   } catch {
@@ -150,6 +168,7 @@ async function main () {
       env: process.env
     })
   }
+  fs.rmSync(notesPath, { force: true })
   console.log(`✓ https://github.com/${repo}/releases/tag/${tag}`)
 }
 
