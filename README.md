@@ -26,8 +26,8 @@ Grab the latest build for your system from the
 | Windows 10/11 (x64) | `YT-Downloader-<version>-portable.exe` – single-file portable build |
 | macOS (Apple Silicon) | `YT-Downloader-<version>-arm64.dmg` |
 | macOS (Intel) | `YT-Downloader-<version>-x64.dmg` |
-| Linux (x64) | `YT-Downloader-<version>-x64.AppImage` (all distributions) |
-| Linux (Debian/Ubuntu) | `YT-Downloader-<version>-x64.deb` |
+| Linux (x64) | `YT-Downloader-<version>-x86_64.AppImage` (all distributions) |
+| Linux (Debian/Ubuntu) | `YT-Downloader-<version>-amd64.deb` |
 
 **Nothing is code-signed yet**, so expect platform warnings on the first run:
 
@@ -145,8 +145,8 @@ Result in `dist/`:
 | Platform | Output |
 |---|---|
 | Windows | `YT-Downloader-<version>-setup.exe`, `…-portable.exe` |
-| macOS | `YT-Downloader-<version>-arm64.dmg` (or `-x64`), `….zip` |
-| Linux | `YT-Downloader-<version>-x64.AppImage`, `….deb` |
+| macOS | `YT-Downloader-<version>-arm64.dmg` (or `-x64`) |
+| Linux | `YT-Downloader-<version>-x86_64.AppImage`, `…-amd64.deb` |
 
 `npm run dist:win`, `npm run dist:mac` and `npm run dist:linux` are equivalent
 shortcuts; macOS/Linux packages can only be built on that operating system.

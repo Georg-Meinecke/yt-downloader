@@ -115,12 +115,13 @@ function primaryAsset (version, assets) {
     const name = `YT-Downloader-${version}-setup.exe`
     return assets.includes(name) ? { name, kind: 'silent' } : null
   }
-  if (platform === 'darwin') {
-    const name = `YT-Downloader-${version}-${arch}.dmg`
-    return assets.includes(name) ? { name, kind: 'dmg' } : null
-  }
-  const name = `YT-Downloader-${version}-${arch}.AppImage`
-  return assets.includes(name) ? { name, kind: 'appimage' } : null
+  // electron-builder schreibt Architektur-Namen je Ziel anders
+  // (dmg: x64/arm64, AppImage: x86_64/arm64, deb: amd64/arm64).
+  const extension = platform === 'darwin' ? '.dmg' : '.AppImage'
+  const candidates = assets.filter((name) => name.endsWith(extension))
+  const exact = candidates.find((name) => name.includes(`-${arch}`)) ?? candidates[0]
+  if (!exact) return null
+  return { name: exact, kind: platform === 'darwin' ? 'dmg' : 'appimage' }
 }
 
 /** Räumt alte Pakete, damit dist/ nicht unbegrenzt wächst. */
@@ -198,7 +199,17 @@ try {
     size: fragment.size,
     sha512: fragment.sha512,
     releasedAt: Date.now(),
-    notes: pkg.description ?? ''
+    notes: pkg.description ?? '',
+    // Auch lokal im neuen Format testen; `path` bleibt für absolute Wege.
+    platforms: {
+      [platformKey]: {
+        kind: primary.kind,
+        file: primary.name,
+        path: primaryPath,
+        size: fragment.size,
+        sha512: fragment.sha512
+      }
+    }
   }
   fs.writeFileSync(
     path.join(updatesDir, 'latest.json'),

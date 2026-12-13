@@ -26,8 +26,8 @@ Passendes Paket auf der [Releases-Seite](https://github.com/Georg-Meinecke/yt-do
 | Windows 10/11 (x64) | `YT-Downloader-<version>-portable.exe` – portable Einzeldatei |
 | macOS (Apple Silicon) | `YT-Downloader-<version>-arm64.dmg` |
 | macOS (Intel) | `YT-Downloader-<version>-x64.dmg` |
-| Linux (x64) | `YT-Downloader-<version>-x64.AppImage` (alle Distributionen) |
-| Linux (Debian/Ubuntu) | `YT-Downloader-<version>-x64.deb` |
+| Linux (x64) | `YT-Downloader-<version>-x86_64.AppImage` (alle Distributionen) |
+| Linux (Debian/Ubuntu) | `YT-Downloader-<version>-amd64.deb` |
 
 **Es gibt noch kein Code-Signing**, daher meldet jedes System beim ersten Start eine
 Warnung:
@@ -147,8 +147,8 @@ Ergebnis in `dist/`:
 | Plattform | Ausgabe |
 |---|---|
 | Windows | `YT-Downloader-<version>-setup.exe`, `…-portable.exe` |
-| macOS | `YT-Downloader-<version>-arm64.dmg` (bzw. `-x64`), `….zip` |
-| Linux | `YT-Downloader-<version>-x64.AppImage`, `….deb` |
+| macOS | `YT-Downloader-<version>-arm64.dmg` (bzw. `-x64`) |
+| Linux | `YT-Downloader-<version>-x86_64.AppImage`, `…-amd64.deb` |
 
 `npm run dist:win`, `npm run dist:mac` und `npm run dist:linux` sind gleichwertige
 Kurzformen; macOS-/Linux-Pakete lassen sich nur auf dem jeweiligen Betriebssystem bauen.

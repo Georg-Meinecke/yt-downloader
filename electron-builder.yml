@@ -63,7 +63,6 @@ mac:
   gatekeeperAssess: false
   target:
     - dmg
-    - zip
   artifactName: YT-Downloader-${version}-${arch}.${ext}
   extendInfo:
     NSHumanReadableCopyright: Copyright © 2026 Georg-Meinecke
@@ -83,4 +82,6 @@ linux:
     Downloads videos and audio with yt-dlp, converts files with ffmpeg and
     keeps a history. Themes, subtitles, playlists and English/German UI.
   executableName: yt-downloader
+  # WM_CLASS/ desktop entry auf den Anwendungsnamen abstimmen.
+  syncDesktopName: true
   artifactName: YT-Downloader-${version}-${arch}.${ext}

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { BinInfo, BinPaths, RepairProgress, RepairResult } from '../shared/types'
-import { fetchWithTimeout } from './http'
+import { describeFetchError, fetchRetry } from './http'
 import {
   ensureExecutable,
   MIN_SIZE_MB,
@@ -127,11 +127,9 @@ async function downloadFile (
 ): Promise<void> {
   let response: Response
   try {
-    response = await fetchWithTimeout(url, { redirect: 'follow' }, 10 * 60 * 1000)
+    response = await fetchRetry(url, { redirect: 'follow' }, 10 * 60 * 1000, 2)
   } catch (err) {
-    const cause = err instanceof Error && err.cause instanceof Error ? err.cause.message : ''
-    const message = err instanceof Error ? err.message : String(err)
-    throw new Error(`Verbindung fehlgeschlagen: ${message}${cause ? ` (${cause})` : ''}`)
+    throw new Error(`Verbindung fehlgeschlagen: ${describeFetchError(err)}`)
   }
   if (!response.ok || !response.body) {
     throw new Error(`HTTP ${response.status} bei ${url}`)
