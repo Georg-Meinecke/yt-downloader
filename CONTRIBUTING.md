@@ -29,6 +29,12 @@ npm run build
 Both must pass. There is no unit-test suite yet, so please also verify your change
 manually in `npm run dev` and describe what you tested in the pull request.
 
+## Branches
+
+`main` is protected: it can neither be force-pushed nor deleted, so the history
+stays intact. Normal pushes are allowed – open a pull request whenever a change
+should be reviewed first.
+
 ## Releasing (maintainers)
 
 - User-visible changes go into `CHANGELOG.md` as they land (Keep a Changelog format).
