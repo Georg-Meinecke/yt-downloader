@@ -10,6 +10,7 @@ import type {
   Language,
   Mode,
   PlaylistMode,
+  RepairProgress,
   Settings,
   ThumbnailFormat,
   UpdateState,
@@ -113,6 +114,8 @@ export default function App (): ReactNode {
   const [history, setHistory] = useState<Job[]>([])
   const [convertJobs, setConvertJobs] = useState<ConvertJob[]>([])
   const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [repairing, setRepairing] = useState(false)
+  const [repairProgress, setRepairProgress] = useState<RepairProgress | null>(null)
 
   const [view, setView] = useState<View>('download')
   const [queueTab, setQueueTab] = useState<QueueTab>('active')
@@ -177,6 +180,7 @@ export default function App (): ReactNode {
     const offConvert = window.api.onConvertQueue(setConvertJobs)
     const offToast = window.api.onToast(setToast)
     const offUpdate = window.api.onUpdate(setUpdate)
+    const offRepair = window.api.onBinariesProgress(setRepairProgress)
     return () => {
       alive = false
       offQueue()
@@ -184,6 +188,7 @@ export default function App (): ReactNode {
       offConvert()
       offToast()
       offUpdate()
+      offRepair()
     }
   }, [])
 
@@ -224,6 +229,27 @@ export default function App (): ReactNode {
       setError(errorMessage(err))
     } finally {
       setAnalyzing(false)
+    }
+  }
+
+  const repairTools = async (): Promise<void> => {
+    if (repairing) return
+    setRepairing(true)
+    setRepairProgress(null)
+    try {
+      const result = await window.api.repairBinaries()
+      setBins(result.bins)
+      if (result.ok) {
+        setToast(t('app.repairDone'))
+      } else {
+        const files = result.failed.map((item) => item.file).join(', ')
+        setToast(t('app.repairFailed', { files }))
+      }
+    } catch (err) {
+      setToast(errorMessage(err))
+    } finally {
+      setRepairing(false)
+      setRepairProgress(null)
     }
   }
 
@@ -569,6 +595,17 @@ export default function App (): ReactNode {
             <span className="banner-text">
               {t('app.toolsMissing', { files: bins.missing.join(', ') })}
             </span>
+            <button
+              className="banner-action"
+              disabled={repairing}
+              onClick={() => void repairTools()}
+            >
+              {repairing
+                ? repairProgress
+                  ? t('app.repairing', { file: repairProgress.file })
+                  : t('app.repairingShort')
+                : t('app.repair')}
+            </button>
             <button className="banner-close" onClick={() => setView('download')}>×</button>
           </div>
         )}
@@ -1178,6 +1215,9 @@ export default function App (): ReactNode {
             onAppearance={updateSettings}
             onToast={setToast}
             onRefreshState={refreshState}
+            repairing={repairing}
+            repairProgress={repairProgress}
+            repairTools={repairTools}
           />
         )}
 

@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type {
+  BinPaths,
   BundlePartId,
   DownloadRequest,
   Job,
@@ -173,7 +174,7 @@ export class DownloadManager extends EventEmitter {
 
   constructor (
     private readonly getSettings: () => Settings,
-    private readonly getBin: () => { ytDlp: string; binDir: string },
+    private readonly getBin: () => BinPaths,
     private readonly onFinished?: (job: Job) => void
   ) {
     super()
@@ -302,7 +303,7 @@ export class DownloadManager extends EventEmitter {
     }
 
     const settings = this.getSettings()
-    const { ytDlp, binDir } = this.getBin()
+    const bins = this.getBin()
 
     try {
       fs.mkdirSync(settings.outDir, { recursive: true })
@@ -337,7 +338,7 @@ export class DownloadManager extends EventEmitter {
       const argsSettings = this.subtitleRetried.has(job.id)
         ? { ...settings, subtitles: 'none' as const }
         : settings
-      args = buildDownloadArgs(job.request, settings.outDir, binDir, argsSettings, markerFile)
+      args = buildDownloadArgs(job.request, settings.outDir, bins, argsSettings, markerFile)
     } catch (err) {
       job.status = 'error'
       job.error = err instanceof Error ? err.message : 'Unbekannter Fehler'
@@ -348,7 +349,7 @@ export class DownloadManager extends EventEmitter {
     }
 
     this.running.add(job.id)
-    const proc = spawn(ytDlp, args, { windowsHide: true })
+    const proc = spawn(bins.ytDlp, args, { windowsHide: true })
     const activeDownload: ActiveDownload = { proc, canceled: false }
     this.active.set(job.id, activeDownload)
     this.emitUpdate(true)
@@ -547,7 +548,7 @@ export class DownloadManager extends EventEmitter {
 
   private async startBundle (job: Job): Promise<void> {
     const settings = this.getSettings()
-    const { ytDlp, binDir } = this.getBin()
+    const bins = this.getBin()
     const bundle = job.request.bundle
     if (!bundle) return
 
@@ -614,7 +615,7 @@ export class DownloadManager extends EventEmitter {
 
         const partMarker = markerPath(`${job.id}-${index}`)
         removeMarker(partMarker)
-        const args = buildDownloadArgs(partRequest, workDir, binDir, partSettings, partMarker)
+        const args = buildDownloadArgs(partRequest, workDir, bins, partSettings, partMarker)
         const before = new Set(listFiles(workDir))
         let result = await this.runPart(job, args, index, BUNDLE_PARTS.length, partMarker)
         if (result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
@@ -627,7 +628,7 @@ export class DownloadManager extends EventEmitter {
           const retryArgs = buildDownloadArgs(
             partRequest,
             workDir,
-            binDir,
+            bins,
             { ...partSettings, subtitles: 'none' },
             partMarker
           )

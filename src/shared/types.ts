@@ -224,7 +224,37 @@ export interface BinInfo {
   ffmpeg: boolean
   deno: boolean
   missing: string[]
+  ffmpegPath?: string
   ffprobePath?: string
+  denoPath?: string
+}
+
+/**
+ * Aufgelöste Pfade der Werkzeuge. Die Dateien können in zwei Ordnern liegen:
+ * `resources/bin` (mitgeliefert) und `%APPDATA%/yt-downloader/bin`
+ * (beschreibbar, für `yt-dlp -U` und Reparaturen).
+ */
+export interface BinPaths {
+  ytDlp: string
+  binDir: string
+  ffmpeg: string
+  ffprobe: string
+  deno: string
+}
+
+export interface RepairProgress {
+  file: string
+  index: number
+  total: number
+  phase: 'copy' | 'download' | 'extract' | 'done'
+  percent?: number
+}
+
+export interface RepairResult {
+  ok: boolean
+  repaired: string[]
+  failed: { file: string; error: string }[]
+  bins: BinInfo
 }
 
 export interface AppState {
@@ -378,10 +408,12 @@ export interface Api {
   checkAppUpdate(): Promise<UpdateState>
   installAppUpdate(): Promise<UpdateState>
   openUpdateDir(): Promise<void>
+  repairBinaries(): Promise<RepairResult>
   getPathForFile(file: unknown): string
   onQueue(cb: (jobs: Job[]) => void): () => void
   onHistory(cb: (jobs: Job[]) => void): () => void
   onConvertQueue(cb: (jobs: ConvertJob[]) => void): () => void
   onToast(cb: (message: string) => void): () => void
   onUpdate(cb: (state: UpdateState) => void): () => void
+  onBinariesProgress(cb: (progress: RepairProgress) => void): () => void
 }

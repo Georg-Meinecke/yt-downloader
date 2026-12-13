@@ -11,7 +11,7 @@ import {
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
-import { resolveBinaries, binaryPaths } from './binaries'
+import { resolveBinaries, binaryPaths, repairBinaries } from './binaries'
 import { SettingsStore, themeBackground } from './settings'
 import { HistoryStore } from './history'
 import { DownloadManager } from './manager'
@@ -30,6 +30,8 @@ import type {
   Language,
   PlaylistMode,
   ProbeResult,
+  RepairProgress,
+  RepairResult,
   Settings,
   UpdateResult,
   UpdateState,
@@ -204,7 +206,7 @@ function getState (): AppState {
 
 function converterBin (): { ffmpeg: string; ffprobe: string } {
   return {
-    ffmpeg: path.join(bins.binDir, 'ffmpeg.exe'),
+    ffmpeg: bins.ffmpegPath ?? path.join(bins.binDir, 'ffmpeg.exe'),
     ffprobe: bins.ffprobePath ?? path.join(bins.binDir, 'ffprobe.exe')
   }
 }
@@ -225,10 +227,10 @@ function registerIpc (): void {
     async (_event, rawUrl: string, playlistMode: PlaylistMode): Promise<VideoInfo> => {
       try {
         const url = normalizeUrl(rawUrl, currentLanguage())
-        const { ytDlp, binDir } = binaryPaths(bins)
+        const binPaths = binaryPaths(bins)
         return await fetchVideoInfo(
-          ytDlp,
-          binDir,
+          binPaths.ytDlp,
+          binPaths,
           url,
           settingsStore.get().cookiesBrowser,
           playlistMode
@@ -335,6 +337,21 @@ function registerIpc (): void {
         version: bins.ytDlpVersion,
         message: err instanceof Error ? err.message : 'Update fehlgeschlagen.'
       }
+    }
+  })
+
+  ipcMain.handle('binaries:repair', async (): Promise<RepairResult> => {
+    const send = (progress: RepairProgress): void => {
+      mainWindow?.webContents.send('binaries:progress', progress)
+    }
+    try {
+      const result = await repairBinaries(send)
+      bins = result.bins
+      return result
+    } catch (err) {
+      bins = resolveBinaries()
+      const message = err instanceof Error ? err.message : String(err)
+      return { ok: false, repaired: [], failed: [{ file: 'unbekannt', error: message }], bins }
     }
   })
 

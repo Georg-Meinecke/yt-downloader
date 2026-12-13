@@ -4,7 +4,29 @@
   "description": "YouTube-Downloader und Datei-Konverter mit Themes, Untertiteln, Playlists und Verlauf",
   "main": "out/main/index.js",
   "private": true,
-  "author": "YT Downloader",
+  "license": "MIT",
+  "author": "Georg-Meinecke",
+  "homepage": "https://github.com/Georg-Meinecke/yt-downloader#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Georg-Meinecke/yt-downloader.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Georg-Meinecke/yt-downloader/issues"
+  },
+  "keywords": [
+    "youtube",
+    "downloader",
+    "yt-dlp",
+    "ffmpeg",
+    "converter",
+    "electron",
+    "desktop-app",
+    "windows"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",

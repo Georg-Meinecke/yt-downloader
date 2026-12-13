@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { Api, ConvertJob, Job, UpdateState } from '../shared/types'
+import type { Api, ConvertJob, Job, RepairProgress, UpdateState } from '../shared/types'
 
 const api: Api = {
   getState: () => ipcRenderer.invoke('app:get-state'),
@@ -19,6 +19,7 @@ const api: Api = {
   showItem: (p) => ipcRenderer.invoke('shell:show', p),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),
   updateYtDlp: () => ipcRenderer.invoke('ytdlp:update'),
+  repairBinaries: () => ipcRenderer.invoke('binaries:repair'),
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),
   chooseMediaFiles: () => ipcRenderer.invoke('convert:choose-files'),
   probeMedia: (paths) => ipcRenderer.invoke('convert:probe', paths),
@@ -54,6 +55,11 @@ const api: Api = {
     const listener = (_event: unknown, state: UpdateState): void => cb(state)
     ipcRenderer.on('update:state', listener)
     return () => ipcRenderer.removeListener('update:state', listener)
+  },
+  onBinariesProgress: (cb: (progress: RepairProgress) => void) => {
+    const listener = (_event: unknown, progress: RepairProgress): void => cb(progress)
+    ipcRenderer.on('binaries:progress', listener)
+    return () => ipcRenderer.removeListener('binaries:progress', listener)
   }
 }
 

@@ -1,0 +1,63 @@
+# Contributing to YT Downloader
+
+Thanks for your interest in improving this project.
+
+## Getting started
+
+Requirements: **Windows 10/11 x64**, **Node.js 20+** (24 recommended), npm.
+
+```bat
+git clone https://github.com/Georg-Meinecke/yt-downloader.git
+cd yt-downloader
+npm install
+npm run fetch:bin
+npm run dev
+```
+
+`fetch:bin` downloads yt-dlp, FFmpeg/FFprobe and Deno into `bin/` (git-ignored, about
+470 MB). Run it once after cloning. If PowerShell blocks `npm`, use `npm.cmd run dev`.
+
+## Checks before you push
+
+```bat
+npx tsc --noEmit
+npm run build
+```
+
+Both must pass. There is no unit-test suite yet, so please also verify your change
+manually in `npm run dev` and describe what you tested in the pull request.
+
+## Code style
+
+- TypeScript with the existing style: 2-space indent, no semicolons, single quotes,
+  named exports, `type` imports for types.
+- German comments where the surrounding code uses German comments; keep new comments
+  short and explain *why*, not *what*.
+- UI strings must be added to **both** language tables in `src/shared/i18n.ts`
+  (`de` and `en`) with identical keys. Please run a quick parity check.
+- Prefer small, focused changes over large rewrites.
+
+## What to work on
+
+Good first contributions: bug reports with reproduction steps, translations, docs,
+screenshots, accessibility improvements, tests.
+
+Please open an issue first for larger features so the direction can be discussed.
+
+## Pull requests
+
+1. Fork and create a branch: `git checkout -b feature/my-change`.
+2. Make the change, add tests or manual verification notes.
+3. Run `npx tsc --noEmit` and `npm run build`.
+4. Open a pull request against `main` and fill in the template.
+
+## Releases
+
+Releases are created by the maintainer with `npm run release` (see README). Please do not
+open pull requests that bump the version in `package.json`.
+
+## License
+
+By contributing you agree that your contributions are licensed under the
+[MIT License](LICENSE) of this project, and you confirm that you have the right to
+submit them.

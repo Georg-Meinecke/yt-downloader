@@ -589,6 +589,29 @@ h1 {
   opacity: 1;
 }
 
+.banner-action {
+  flex-shrink: 0;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  border-radius: 7px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.9;
+}
+
+.banner-action:hover {
+  opacity: 1;
+  background: rgb(255 255 255 / 8%);
+}
+
+.banner-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* ============================================================
    Feature hints
    ============================================================ */

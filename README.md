@@ -1,147 +1,180 @@
 # YT Downloader
 
-Desktop-App (Windows) für YouTube-Downloads und lokale Datei-Konvertierung. Ein Link, drei
-Download-Modi – dazu ein Konverter-Tab, Themes, Deutsch/Englisch und persistenter Verlauf.
+[![Release](https://img.shields.io/github/v/release/Georg-Meinecke/yt-downloader)](https://github.com/Georg-Meinecke/yt-downloader/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue.svg)](#download)
 
-## Download-Modi
+A desktop app for **YouTube downloads** and **local file conversion**. One link, three
+download modes – plus a converter tab, themes, English/German UI and a persistent history.
 
-| Modus | Ergebnis |
+> **Deutsch:** siehe [README.de.md](README.de.md).
+
+<p align="center">
+  <img src="docs/screenshots/download-en.png" alt="Download view" width="360">
+  &nbsp;
+  <img src="docs/screenshots/converter-en.png" alt="Converter" width="360">
+</p>
+
+## Download
+
+Grab the latest installer from the [Releases page](https://github.com/Georg-Meinecke/yt-downloader/releases):
+
+- `YT-Downloader-<version>-setup.exe` – installer (recommended)
+- `YT-Downloader-<version>-portable.exe` – single-file portable build
+
+Windows 10/11, x64. No code signing yet, so SmartScreen may warn on the first run –
+choose “More info” → “Run anyway” if you trust the file.
+
+## Features
+
+| Mode | Result |
 |---|---|
-| **Nur Video** | MP4 (H.264 bevorzugt) bzw. WebM – ohne Tonspur |
-| **Nur Audio** | MP3 (320 kbps), M4A, WAV oder FLAC |
-| **Video + Audio** | **MKV** mit getrennten Video-/Tonspuren (ohne Neukodierung) oder MP4 (H.264/AAC) |
-| **Alles herunterladen** | Video, Audio, Video+Audio, Untertitel (DE/EN) und Thumbnail in einem Schritt |
+| **Video only** | MP4 (H.264 preferred) or WebM – no audio track |
+| **Audio only** | MP3 (320 kbps), M4A, WAV or FLAC |
+| **Video + Audio** | **MKV** with separate video/audio streams (no re-encoding) or MP4 (H.264/AAC) |
+| **Download everything** | Video, audio, video+audio, subtitles (DE/EN) and thumbnail in one step |
 
-Beim Kombi-Modus bleibt die Tonspur ein eigener Stream im Container. Dadurch lässt sie sich
-im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video bearbeiten.
+In the combined mode the audio stays its own stream inside the container, so you can edit it
+independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …).
 
-### Alles herunterladen
+- **Video info:** after analysing, a compact stats line (views, likes, dislikes, comments,
+  upload date) plus a full detail grid: date/duration, exact counts, channel with subscriber
+  count and link, category, language, resolution/FPS/bitrate, access status, age restriction,
+  live status, tags and description – with a like/dislike bar and “open in browser”.
+- **Playlists:** analyse a whole playlist and queue every video, or just the first one.
+- **Subtitles:** optional German and/or English `.srt` next to the video (including
+  auto-generated tracks). If a subtitle download fails (e.g. HTTP 429) the rest is fetched
+  automatically without subtitles.
+- **Thumbnail:** optional embedded cover (audio) and/or separate image file (JPG/PNG/WebP).
+- **Parallel downloads:** 1–3 at a time, the rest wait in the queue.
+- **History:** finished downloads survive restarts.
+- **Done notification** with click-to-folder.
+- **Converter tab:** MP4 (H.264/AAC), MKV remux (no re-encoding), WebM (VP9/Opus), MOV,
+  MP3, M4A, WAV, FLAC, OGG/Opus and **image formats JPG, PNG, WebP, BMP** – with quality
+  presets (CRF 18/23/28), resolution, audio bitrate, metadata and a batch queue. Images can
+  be converted between each other, and a still frame can be extracted from a video.
+- **Appearance:** dark, light, AMOLED or system – plus five accent colours. Language
+  (English/German) and theme apply immediately. The app’s own icon shows in the window,
+  taskbar, Alt-Tab and shortcuts.
+- **Tools:** yt-dlp update button, update check (max once per 24 h), open data folder,
+  reset settings.
+- **App updates:** the installed version checks an update folder (or an optional http(s)
+  URL) every minute and installs new versions silently in the background – running
+  downloads/conversions finish first, then the app restarts. Settings and history survive.
 
-Der Button neben „Herunterladen" holt alle Formate gleichzeitig. Vor dem Start wird gefragt,
-ob die Dateien **als ZIP gebündelt** (ein Archiv pro Video, Einzeldateien werden danach
-entfernt) oder **als einzelne Dateien** abgelegt werden sollen; außerdem lässt sich das
-Thumbnail-Format (JPG/PNG/WebP) wählen. In der Warteschlange erscheint der Auftrag als ein
-Job mit Teilfortschritt („Teil 2 von 3 · Audio"), ZIP-Fortschritt und Abbruch/Wiederholen.
-Die Zwischendateien liegen vorübergehend in `%TEMP%\yt-downloader\bundle-<id>`.
+## How the tools are provided
 
-### Alles als ZIP
+The installer bundles **yt-dlp**, **FFmpeg/FFprobe** and **Deno** (about 265 MB installer),
+so the app works offline right after installation. On first start `yt-dlp.exe` is copied to
+`%APPDATA%\yt-downloader\bin` (where `yt-dlp -U` can write), while FFmpeg/Deno are used
+directly from the app resources.
 
-Die Checkbox **„Alle Dateien als ZIP"** in der Download-Leiste (Standard: aktiv) packt alle
-Dateien eines normalen Auftrags – Video/Audio, Untertitel und Thumbnail – nach dem Download
-in eine einzige ZIP im Zielordner und entfernt die Einzeldateien. Erst nach erfolgreichem
-Zippen wird gelöscht; beim Abbrechen bleiben die Einzeldateien erhalten. Die ZIP heißt wie
-der Auftrag, z. B. `Titel [id].zip`.
+If a tool file is ever missing (for example removed by an antivirus), the app detects it and
+offers **“Repair now”** in the banner and under *Settings → Tools*. Repair copies the file
+from the app resources if possible, otherwise downloads it from the official source over
+HTTPS. FFmpeg and FFprobe are always kept in the same folder, because yt-dlp looks for
+`ffprobe` next to `ffmpeg`.
 
-## Funktionen
+<p align="center">
+  <img src="docs/screenshots/settings-tools-en.png" alt="Settings → Tools" width="720">
+</p>
 
-- **Video-Infos:** Nach dem Analysieren zeigt die Karte unter dem Titel eine kompakte
-  Statuszeile (Aufrufe, Likes, Dislikes, Kommentare, Veröffentlichungsdatum) und dahinter
-  alle Details auf einen Blick: Datum/Dauer, exakte Aufrufe/Likes/Dislikes/Kommentare,
-  Kanal mit Abonnentenzahl und Link, Kategorie, Sprache, Auflösung/FPS/Bitrate, Freigabe,
-  Altersfreigabe, Live-Status, Tags und Beschreibung – dazu ein Like/Dislike-Balken und
-  „Im Browser öffnen".
-- **Playlists:** komplette Playlist analysieren und alle Videos in die Warteschlange legen,
-  oder nur das erste Video laden.
-- **Untertitel:** optional deutsche und/oder englische Untertitel als `.srt` neben dem Video
-  (inkl. automatisch generierter Spuren). Scheitert der Untertitel-Download (z. B. HTTP 429),
-  lädt die App den Rest automatisch ohne Untertitel nach – sowohl beim Einzel-Download
-  als auch beim Alles-Download.
-- **Thumbnail:** optional als eingebettetes Cover (Audio) und/oder als eigene Bilddatei
-  (JPG/PNG/WebP) neben dem Download.
-- **Parallele Downloads:** 1–3 gleichzeitig, weitere Aufträge warten in der Queue.
-- **Verlauf:** abgeschlossene Downloads bleiben über Neustarts hinweg erhalten.
-- **Fertig-Benachrichtigung** mit Klick zum Ordner.
-- **Datei-Konverter (eigener Tab):** MP4 (H.264/AAC), MKV-Remux (ohne Neukodierung),
-  WebM (VP9/Opus), MOV, MP3, M4A, WAV, FLAC, OGG/Opus sowie **Bildformate JPG, PNG, WebP
-  und BMP** – inklusive Qualitätsprofil (CRF 18/23/28 bzw. Bildqualität), Auflösung,
-  Audio-Bitrate, Metadaten und Batch-Warteschlange. Bilder lassen sich untereinander
-  umwandeln, aus Videos wird per Zeitpunkt (Sekunden, 0 = erstes Frame) ein Standbild.
-- **Darstellung:** Dunkel, Hell, AMOLED oder System – plus fünf Akzentfarben. Sprache
-  (Deutsch/Englisch) und Theme werden sofort übernommen. Das eigene Icon erscheint in
-  Fenster, Taskleiste, Alt-Tab und Verknüpfungen.
-- **Werkzeuge:** yt-dlp-Update per Klick, automatischer Update-Check (höchstens 1×/24 h),
-  App-Datenordner öffnen, Einstellungen zurücksetzen.
-- **Automatische App-Updates:** Die installierte Version prüft jede Minute einen Update-Ordner
-  (oder optional eine http(s)-URL) und installiert neue Versionen still im Hintergrund –
-  laufende Downloads/Konvertierungen werden vorher abgeschlossen, danach startet die App neu.
-  Einstellungen und Verlauf bleiben dabei erhalten.
+Optionally the installer adds the bundled tools to your **user `PATH`** (no admin rights
+required) – only if `yt-dlp`/`ffmpeg` are not already found on your system. This makes them
+available for other programs and the terminal. The entry is removed on uninstall; Windows
+applies `PATH` changes after the next sign-in or Explorer restart.
 
-## Einmalige Einrichtung
+### Cookies from browsers
+
+For age-restricted or bot-protected videos, enable *Cookies from browser* in the settings –
+supported: Chrome, Edge, Firefox, Brave, Chromium, Opera, Vivaldi and Whale.
+**Firefox works while it is running**; the Chromium-based browsers must be closed, because
+Windows locks their cookie database exclusively (the app says so explicitly).
+
+## Build it yourself
 
 ```bat
 npm install
 npm run fetch:bin
-```
-
-`fetch:bin` lädt `yt-dlp.exe`, `ffmpeg.exe`/`ffprobe.exe` und `deno.exe` nach `bin/`.
-Deno wird von yt-dlp für die vollständige YouTube-Extraktion benötigt.
-
-## Entwickeln
-
-```bat
 npm run dev
 ```
 
-> Hinweis: Falls PowerShell `npm` blockiert (Execution Policy), `npm.cmd run dev` verwenden.
+`fetch:bin` downloads `yt-dlp.exe`, `ffmpeg.exe`/`ffprobe.exe` and `deno.exe` into `bin/`.
+Deno is needed by yt-dlp for the full YouTube extraction. If PowerShell blocks `npm`, use
+`npm.cmd run dev` instead.
 
-## Fertige App bauen
+Production build:
 
 ```bat
 npm run dist
 ```
 
-Ergebnis in `dist/`:
+Result in `dist/`:
 
-- `YT-Downloader-<version>-setup.exe` – Installer
-- `YT-Downloader-<version>-portable.exe` – portable Einzeldatei
+- `YT-Downloader-<version>-setup.exe` – installer
+- `YT-Downloader-<version>-portable.exe` – portable build
 
-Die Binaries werden mitgeliefert und beim ersten Start nach `%APPDATA%\yt-downloader\bin`
-kopiert (ffmpeg/ffprobe/deno werden aus den App-Ressourcen genutzt). Dort kann yt-dlp über
-die Einstellungen der App aktualisiert werden. Einstellungen und Verlauf liegen im selben
-Datenordner (`settings.json`, `history.json`).
-
-## Updates veröffentlichen
+## Publishing a release
 
 ```bat
-npm run release
+npm run release -- --minor
 ```
 
-Das Skript erhöht die Patch-Version, baut den NSIS-Installer und schreibt `latest.json` nach
-`dist/` sowie nach `%APPDATA%\yt-downloader\updates\`. Eine laufende Installation erkennt das
-Update innerhalb von etwa einer Minute und installiert es automatisch (bzw. sobald alle
-Downloads/Konvertierungen abgeschlossen sind).
+The script bumps the version, builds the installer, writes `latest.json` (with SHA-512)
+into `dist/` and into `%APPDATA%\yt-downloader\updates\`. With `--github` it also creates a
+GitHub release and uploads the installer, the portable build, `latest.json` and
+`SHA256SUMS.txt` as assets.
 
-Optionen:
+A running installation detects the new version within about a minute and installs it
+silently (or as soon as all downloads/conversions have finished).
 
-- `npm run release -- --minor` bzw. `--major` – Minor-/Major-Version erhöhen
-- `npm run release -- --no-bump` – aktuelle Version neu bauen und veröffentlichen
-- `npm run release -- --skip-build` – nur `latest.json` aus einem vorhandenen Setup schreiben
-- `npm run release -- --portable` – zusätzlich die portable EXE bauen
+- `npm run release -- --major` – bump major version
+- `npm run release -- --no-bump` – rebuild and publish the current version
+- `npm run release -- --skip-build` – only regenerate `latest.json` from an existing setup
+- `npm run release -- --portable` – also build the portable EXE
+- `npm run release -- --github` – create the GitHub release and upload assets
 
-Die Update-Quelle lässt sich in den Einstellungen unter **Werkzeuge → App-Updates** als Ordner
-oder `http(s)`-Adresse eintragen. Leer bedeutet `%APPDATA%\yt-downloader\updates`. Die
-Portable-Version und der Entwicklungsmodus aktualisieren sich nicht automatisch.
+By default the app checks `https://github.com/Georg-Meinecke/yt-downloader/releases/latest/download/`
+for updates. You can point the update source at any folder or http(s) URL in
+*Settings → App updates*. The portable build and the dev mode do not self-update.
 
-## Hinweise
+## Architecture
 
-- Ohne Code-Signing-Zertifikat zeigt Windows SmartScreen beim ersten Start eine Warnung.
-- Bei Altersbeschränkungen oder Bot-Schutz in den Einstellungen „Cookies aus Browser“ aktivieren –
-  unterstützt werden Chrome, Edge, Firefox, Brave, Chromium, Opera, Vivaldi und Whale.
-  Firefox funktioniert auch bei laufendem Browser; die Chromium-Browser müssen geschlossen sein,
-  weil Windows die Cookie-Datei sonst exklusiv sperrt (die App meldet das dann ausdrücklich).
-- Der Konverter arbeitet lokal; Audio-zu-Video wird abgelehnt, aus reinen Audiodateien kann
-  kein Standbild erzeugt werden.
-- YouTube zeigt Dislikes seit Ende 2021 nicht mehr an. Die App fragt dafür die
-  Return-YouTube-Dislike-API ab (nur Video-ID, mit Timeout und Cache) und kennzeichnet die
-  Werte als **geschätzt**; scheitert die Abfrage, fehlt die Zeile einfach.
-- Bitte nur Inhalte herunterladen, für die die nötigen Rechte vorliegen.
+- **Electron + React + TypeScript**, built with electron-vite.
+- `src/main` – main process: download manager (`manager.ts`), yt-dlp wrapper (`ytdlp.ts`),
+  FFmpeg converter (`converter.ts`), tool discovery/repair (`binaries.ts`), updater
+  (`updater.ts`), settings/history stores, Return-YouTube-Dislike client (`ryd.ts`).
+- `src/renderer` – React UI (queue, converter, settings, i18n).
+- `src/shared` – shared types and the German/English translation table.
+- `scripts` – binary fetcher, icon generator, release script.
 
-## Lizenzen / Drittanbieter
+There is no telemetry. The app only talks to YouTube (via yt-dlp), the Return-YouTube-Dislike
+API (video ID only, short timeout), and – if you configured one – your update source.
 
-- **yt-dlp** – Unlicense (https://github.com/yt-dlp/yt-dlp)
-- **FFmpeg** – BtbN-Windows-Build, GPLv3 (Quellen: https://github.com/BtbN/FFmpeg-Builds)
-- **Deno** – MIT (https://github.com/denoland/deno)
-- **Return-YouTube-Dislike-API** – Schätzwerte von Community-Daten (https://returnyoutubedislikeapi.com)
-- **Electron / React** – MIT
+## Contributing
 
-Die Binaries werden beim Bauen aus den offiziellen Quellen geladen und mitgeliefert.
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup,
+the code style and the pull-request checklist, and [SECURITY.md](SECURITY.md) for reporting
+vulnerabilities. By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Notes and disclaimers
+
+- This project is **not affiliated with, endorsed by, or sponsored by YouTube or Google**.
+  “YouTube” is a trademark of Google LLC.
+- Please only download content you have the rights to. Downloading may violate YouTube’s
+  Terms of Service – use at your own risk and only where it is legal.
+- YouTube stopped showing dislikes in late 2021. The app queries the
+  [Return-YouTube-Dislike API](https://returnyoutubedislikeapi.com) (video ID only, with a
+  timeout and cache) and labels the values as **estimated**; if the query fails, the line is
+  simply omitted.
+- The converter works locally; audio-to-video is rejected, and no still frame can be
+  extracted from pure audio files.
+
+## License
+
+Code in this repository is released under the [MIT License](LICENSE).
+
+Bundled third-party tools have their own licenses – see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and the [`licenses/`](licenses/)
+folder. In particular, FFmpeg is distributed as a GPLv3 build and Deno under the MIT
+license; both are invoked as separate programs and are not linked into this app.

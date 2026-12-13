@@ -51,7 +51,7 @@ function defaults (): Settings {
     convertQuality: 'balanced',
     convertOverwrite: false,
     convertTarget: 'mp4',
-    updateSource: '',
+    updateSource: DEFAULT_UPDATE_SOURCE,
     autoInstallUpdates: true
   }
 }
@@ -61,6 +61,13 @@ const ACCENTS: Accent[] = ['red', 'blue', 'violet', 'green', 'pink']
 const LANGUAGES: Language[] = ['de', 'en']
 const MODES: Mode[] = ['video', 'audio', 'both']
 const COOKIES: CookiesBrowser[] = COOKIES_BROWSERS
+
+/**
+ * Standard-Update-Quelle: GitHub-Releases dieses Projekts. In den Einstellungen
+ * lässt sich eine eigene Ordner- oder http(s)-Adresse eintragen.
+ */
+const DEFAULT_UPDATE_SOURCE =
+  'https://github.com/Georg-Meinecke/yt-downloader/releases/latest/download/'
 const SUBTITLES: SubtitleSetting[] = ['none', 'de', 'en', 'both']
 const PLAYLIST: PlaylistMode[] = ['single', 'all']
 const QUALITY: ConvertQuality[] = ['high', 'balanced', 'small']
@@ -120,7 +127,9 @@ function sanitize (raw: Partial<Settings>, base: Settings): Settings {
     convertOverwrite: bool(raw.convertOverwrite, base.convertOverwrite),
     convertTarget: oneOf(raw.convertTarget, TARGETS, base.convertTarget),
     updateSource:
-      typeof raw.updateSource === 'string' ? raw.updateSource.trim() : base.updateSource,
+      typeof raw.updateSource === 'string' && raw.updateSource.trim()
+        ? raw.updateSource.trim()
+        : base.updateSource,
     autoInstallUpdates: bool(raw.autoInstallUpdates, base.autoInstallUpdates)
   }
 }

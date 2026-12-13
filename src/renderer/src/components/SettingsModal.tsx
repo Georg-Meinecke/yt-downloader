@@ -7,6 +7,7 @@ import type {
   CookiesBrowser,
   Language,
   Mode,
+  RepairProgress,
   Settings,
   ThemeName,
   UpdateState
@@ -26,6 +27,9 @@ interface SettingsModalProps {
   onAppearance: (patch: Partial<Settings>) => Promise<void> | void
   onToast: (message: string) => void
   onRefreshState: () => Promise<void>
+  repairing: boolean
+  repairProgress: RepairProgress | null
+  repairTools: () => Promise<void>
 }
 
 export type SettingsTab = 'appearance' | 'downloads' | 'access' | 'tools'
@@ -56,7 +60,10 @@ export function SettingsModal ({
   onSaved,
   onAppearance,
   onToast,
-  onRefreshState
+  onRefreshState,
+  repairing,
+  repairProgress,
+  repairTools
 }: SettingsModalProps): ReactNode {
   const { t } = useI18n()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
@@ -619,6 +626,28 @@ export function SettingsModal ({
                     </span>
                   </div>
                 </div>
+                {(!bins.ok || !bins.deno) && (
+                  <div className="tool-row">
+                    <div className="tool-info">
+                      <span className="tool-name">{t('settings.repairTitle')}</span>
+                      <span className="tool-value">{t('settings.repairHint')}</span>
+                    </div>
+                    <button
+                      className="mini-btn"
+                      disabled={repairing}
+                      onClick={() => void repairTools()}
+                    >
+                      <IconRefresh size={15} className={repairing ? 'spin' : undefined} />
+                      {repairing ? t('settings.repairing') : t('settings.repair')}
+                    </button>
+                  </div>
+                )}
+                {repairProgress && (
+                  <pre className="tool-output">
+                    {t('app.repairing', { file: repairProgress.file })}
+                    {typeof repairProgress.percent === 'number' ? ` ${repairProgress.percent}%` : ''}
+                  </pre>
+                )}
                 {updateMessage && <pre className="tool-output">{updateMessage}</pre>}
                 <p className="field-hint">{t('settings.updateHint')}</p>
 

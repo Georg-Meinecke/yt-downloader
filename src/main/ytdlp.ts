@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import type {
+  BinPaths,
   DownloadRequest,
   PlaylistEntry,
   PlaylistMode,
@@ -63,9 +64,8 @@ export function runYtDlp (
 }
 
 /** yt-dlp benötigt eine JS-Runtime für die vollständige YouTube-Extraktion. */
-function jsRuntimeArgs (binDir: string): string[] {
-  const deno = path.join(binDir, 'deno.exe')
-  return fs.existsSync(deno) ? ['--js-runtimes', `deno:${deno}`] : []
+function jsRuntimeArgs (denoPath: string): string[] {
+  return fs.existsSync(denoPath) ? ['--js-runtimes', `deno:${denoPath}`] : []
 }
 
 function formatSelector (req: DownloadRequest): string {
@@ -89,7 +89,7 @@ function formatSelector (req: DownloadRequest): string {
 export function buildDownloadArgs (
   req: DownloadRequest,
   outDir: string,
-  binDir: string,
+  bins: BinPaths,
   settings: Settings,
   markerFile?: string
 ): string[] {
@@ -102,12 +102,12 @@ export function buildDownloadArgs (
     '--force-overwrites',
     '--windows-filenames',
     '--trim-filenames', '180',
-    '--ffmpeg-location', binDir,
+    '--ffmpeg-location', bins.ffmpeg,
     '--progress-template',
     'download:DLPROG|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
     '--progress-template', 'postprocess:PPPROG|%(progress.status)s',
     '-o', path.join(outDir, settings.filenameTemplate),
-    ...jsRuntimeArgs(binDir)
+    ...jsRuntimeArgs(bins.deno)
   ]
 
   // Den fertigen Pfad in eine UTF-8-Datei schreiben: auf der Konsole stript
@@ -387,7 +387,7 @@ function toVideoDetails (
 
 export async function fetchVideoInfo (
   ytDlp: string,
-  binDir: string,
+  bins: BinPaths,
   url: string,
   cookiesBrowser: Settings['cookiesBrowser'],
   playlistMode: PlaylistMode = 'single'
@@ -399,7 +399,7 @@ export async function fetchVideoInfo (
   const rydId = youtubeVideoId(url)
   const rydVotes = rydId ? fetchRydVotes(rydId) : Promise.resolve(null)
 
-  const args = ['-J', '--no-warnings', '--ffmpeg-location', binDir, ...jsRuntimeArgs(binDir)]
+  const args = ['-J', '--no-warnings', '--ffmpeg-location', bins.ffmpeg, ...jsRuntimeArgs(bins.deno)]
   if (!loadAll) args.push('--no-playlist')
   if (loadAll) args.push('--flat-playlist')
   if (cookiesBrowser !== 'none') args.push('--cookies-from-browser', cookiesBrowser)

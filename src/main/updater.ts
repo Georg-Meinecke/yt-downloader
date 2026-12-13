@@ -7,6 +7,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Settings, UpdateState } from '../shared/types'
+import { fetchWithTimeout } from './http'
 
 /**
  * Schlanker App-Updater für die NSIS-Installation.
@@ -334,10 +335,7 @@ export class AppUpdater extends EventEmitter {
 
     if (isRemote(source)) {
       const url = joinUrl(source, 'latest.json')
-      const response = await fetch(url, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(15000)
-      })
+      const response = await fetchWithTimeout(url, { cache: 'no-store' }, 15000)
       if (!response.ok) throw new Error(`HTTP ${response.status} bei ${url}`)
       return (await response.json()) as UpdateFeed
     }
@@ -397,7 +395,7 @@ export class AppUpdater extends EventEmitter {
     const target = path.join(dir, name)
 
     this.setState({ phase: 'downloading', progress: 0, canInstall: false })
-    const response = await fetch(url, { signal: AbortSignal.timeout(15 * 60 * 1000) })
+    const response = await fetchWithTimeout(url, {}, 15 * 60 * 1000)
     if (!response.ok || !response.body) {
       throw new Error(`HTTP ${response.status} beim Herunterladen des Updates`)
     }
