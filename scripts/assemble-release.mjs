@@ -144,8 +144,11 @@ async function main () {
 
   if (!github) return
 
-  const upload = [...assets, feedPath, sumsPath]
-    .map((name) => path.join(distDir, name))
+  const upload = [
+    ...assets.map((name) => path.join(distDir, name)),
+    feedPath,
+    sumsPath
+  ]
     .filter((file) => fs.existsSync(file))
     .map((file) => `"${file}"`)
     .join(' ')

@@ -57,7 +57,7 @@ jobs:
           fi
 
       - name: Build packages and update fragment
-        run: npm run release -- --no-bump
+        run: npm run release -- --no-bump --portable
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
