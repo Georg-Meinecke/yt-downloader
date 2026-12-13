@@ -33,7 +33,7 @@ jobs:
         run: npm ci
 
       - name: Cache bundled tools
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: bin
           key: binaries-${{ matrix.key }}-v1
