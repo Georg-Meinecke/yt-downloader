@@ -26,14 +26,25 @@ npm run typecheck
 npm run build
 ```
 
-Both must pass. There is no unit-test suite yet, so please also verify your change
-manually in `npm run dev` and describe what you tested in the pull request.
+Both must pass. If you touched `src/renderer` or `src/shared`, also run
+`npm run build:web` – that bundle is what GitHub Pages serves. There is no
+unit-test suite yet, so please also verify your change manually in `npm run dev`
+and describe what you tested in the pull request.
 
 ## Branches
 
 `main` is protected: it can neither be force-pushed nor deleted, so the history
 stays intact. Normal pushes are allowed – open a pull request whenever a change
 should be reviewed first.
+
+## Web version
+
+The browser app at <https://georg-meinecke.github.io/yt-downloader/> is built from
+the same renderer. The `Pages` workflow deploys it automatically on every push to
+`main` that touches `src/renderer`, `src/shared`, `vite.web.config.mts`, the icon
+or the workflow itself – there is no manual step. Because GitHub Pages only serves
+static files, the web build must not depend on Electron: everything behind
+`window.api` lives in the adapter under `src/renderer/src/api`.
 
 ## Releasing (maintainers)
 

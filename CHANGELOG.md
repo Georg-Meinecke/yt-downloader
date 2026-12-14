@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] – 2026-12-14
+
+### Added
+
+- **Web version** of the app, hosted on GitHub Pages at
+  <https://georg-meinecke.github.io/yt-downloader/>: the same React UI, built with
+  `npm run build:web` and deployed automatically by the new `Pages` workflow.
+  It analyses YouTube links (title, channel and thumbnail via oEmbed), keeps
+  language/theme settings in `localStorage` and builds the exact `yt-dlp` command
+  for the selected options, ready to copy – downloads, playlists, cookies,
+  conversion and tool repair stay desktop-only and are linked to the release page.
+- `npm run build:web` / `npm run preview:web` for the standalone web build
+  (`vite.web.config.mts`), including favicon and a CSP limited to YouTube's
+  oEmbed endpoint.
+
+### Changed
+
+- The renderer now talks to an **API adapter** (`src/renderer/src/api`) instead of
+  `window.api` directly: `electron.ts` wraps the existing preload/IPC bridge,
+  `web.ts` implements the same interface in the browser. Desktop behaviour is
+  unchanged; the UI code is shared between both apps.
+- The yt-dlp format selector moved to `src/shared/format.ts`, and the new
+  `src/shared/command.ts` builds the human-readable command shown in the web
+  version – both apps derive it from the same logic.
+
 ## [1.6.0] – 2026-12-13
 
 ### Added

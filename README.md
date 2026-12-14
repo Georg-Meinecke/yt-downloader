@@ -15,6 +15,22 @@ download modes – plus a converter tab, themes, English/German UI and a persist
   <img src="docs/screenshots/converter-en.png" alt="Converter" width="360">
 </p>
 
+## Web version
+
+The same UI also runs in the browser – no installation, hosted on GitHub Pages:
+
+**→ <https://georg-meinecke.github.io/yt-downloader/>**
+
+It analyses a YouTube link (title, channel and thumbnail via YouTube's oEmbed
+endpoint), keeps your language/theme settings locally, and builds the exact
+`yt-dlp` command for the options you picked – ready to copy with one click.
+
+**Not possible in the browser:** actual downloads, playlists, cookies, conversion
+and tool repair. GitHub Pages only serves static files, so there is no `yt-dlp` or
+FFmpeg behind the page – those run locally in the desktop app, which the web
+version links to. The page is built with `npm run build:web` and deployed
+automatically by the `Pages` workflow whenever the renderer changes.
+
 ## Download
 
 Grab the latest build for your system from the
@@ -151,6 +167,13 @@ Result in `dist/`:
 `npm run dist:win`, `npm run dist:mac` and `npm run dist:linux` are equivalent
 shortcuts; macOS/Linux packages can only be built on that operating system.
 
+Web version (static site for GitHub Pages):
+
+```sh
+npm run build:web     # -> dist-web/
+npm run preview:web   # serve it locally
+```
+
 ## Publishing a release
 
 Releases are built for **all platforms** by GitHub Actions:
@@ -197,9 +220,16 @@ installation opens the release page.
   dependency-free ZIP reader (`unzip.ts`), updater (`updater.ts`), settings/history
   stores, Return-YouTube-Dislike client (`ryd.ts`).
 - `src/renderer` – React UI (queue, converter, settings, i18n).
-- `src/shared` – shared types and the German/English translation table.
+- `src/renderer/src/api` – API adapter: `electron.ts` wraps the preload/IPC bridge,
+  `web.ts` implements the same interface in the browser (oEmbed metadata,
+  `localStorage` settings); `index.ts` picks one at runtime, so the UI code is
+  identical in both apps.
+- `src/shared` – shared types, the German/English translation table, the yt-dlp
+  format selector and the command builder used by the web version.
 - `scripts` – binary fetcher (per platform), icon generator (ICO/PNG/ICNS),
   release builder and feed assembler.
+- `vite.web.config.mts` – standalone web build (`npm run build:web`) that the
+  `Pages` workflow deploys to GitHub Pages.
 
 There is no telemetry. The app only talks to YouTube (via yt-dlp), the Return-YouTube-Dislike
 API (video ID only, short timeout), and – if you configured one – your update source.

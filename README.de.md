@@ -16,6 +16,22 @@ Deutsch/Englisch und persistenter Verlauf.
 
 > **English:** see [README.md](README.md).
 
+## Web-Version
+
+Dieselbe Oberfläche läuft auch im Browser – ohne Installation, gehostet auf GitHub Pages:
+
+**→ <https://georg-meinecke.github.io/yt-downloader/>**
+
+Die Web-Version analysiert YouTube-Links (Titel, Kanal und Thumbnail über YouTubes
+oEmbed-Schnittstelle), merkt sich Sprache und Theme lokal und erzeugt den passenden
+`yt-dlp`-Befehl für die gewählten Optionen – mit einem Klick kopierbar.
+
+**Nicht möglich im Browser:** echte Downloads, Playlists, Cookies, Konvertierung und
+Werkzeug-Reparatur. GitHub Pages liefert nur statische Dateien, hinter der Seite
+stehen also kein `yt-dlp` und kein FFmpeg – die laufen lokal in der Desktop-App,
+auf die die Web-Version verweist. Gebaut wird sie mit `npm run build:web` und
+automatisch über den `Pages`-Workflow ausgeliefert, sobald sich der Renderer ändert.
+
 ## Download
 
 Passendes Paket auf der [Releases-Seite](https://github.com/Georg-Meinecke/yt-downloader/releases):
@@ -153,6 +169,13 @@ Ergebnis in `dist/`:
 `npm run dist:win`, `npm run dist:mac` und `npm run dist:linux` sind gleichwertige
 Kurzformen; macOS-/Linux-Pakete lassen sich nur auf dem jeweiligen Betriebssystem bauen.
 
+Web-Version (statische Seite für GitHub Pages):
+
+```sh
+npm run build:web     # -> dist-web/
+npm run preview:web   # lokal ausliefern
+```
+
 ## Release veröffentlichen
 
 Releases werden für **alle Plattformen** von GitHub Actions gebaut:
@@ -199,9 +222,16 @@ Linux ersetzt sich nur das AppImage, eine `.deb`-Installation öffnet die Releas
   (`proc.ts`), ZIP-Leser ohne Abhängigkeiten (`unzip.ts`), Updater (`updater.ts`),
   Settings-/Verlauf-Speicher, Return-YouTube-Dislike-Client (`ryd.ts`).
 - `src/renderer` – React-UI (Warteschlange, Konverter, Einstellungen, i18n).
-- `src/shared` – gemeinsame Typen und die Übersetzungstabelle Deutsch/Englisch.
+- `src/renderer/src/api` – API-Adapter: `electron.ts` kapselt den Preload-/IPC-Bridge,
+  `web.ts` implementiert dieselbe Schnittstelle im Browser (oEmbed-Metadaten,
+  Einstellungen in `localStorage`); `index.ts` wählt zur Laufzeit aus – der UI-Code
+  ist dadurch in beiden Apps identisch.
+- `src/shared` – gemeinsame Typen, die Übersetzungstabelle Deutsch/Englisch, der
+  yt-dlp-Format-Selektor und der Befehls-Builder der Web-Version.
 - `scripts` – Binary-Fetcher (plattformabhängig), Icon-Generator (ICO/PNG/ICNS),
   Release-Build und Feed-Zusammenführung.
+- `vite.web.config.mts` – eigener Web-Build (`npm run build:web`), den der
+  `Pages`-Workflow auf GitHub Pages ausliefert.
 
 Es gibt keine Telemetrie. Die App spricht nur mit YouTube (über yt-dlp), der
 Return-YouTube-Dislike-API (nur Video-ID, mit Timeout) und – sofern eingestellt – deiner
