@@ -193,7 +193,10 @@ export function SettingsModal ({
         </div>
 
         <div className="settings-tabs">
-          {(['appearance', 'downloads', 'access', 'tools'] as SettingsTab[]).map((id) => (
+          {(isWeb
+            ? (['appearance', 'downloads'] as SettingsTab[])
+            : (['appearance', 'downloads', 'access', 'tools'] as SettingsTab[])
+          ).map((id) => (
             <button
               key={id}
               className={`settings-tab${tab === id ? ' is-active' : ''}`}
@@ -276,12 +279,16 @@ export function SettingsModal ({
             <>
               <div className="settings-group">
                 <h3>{t('settings.storage')}</h3>
-                <div className="folder-row">
-                  <span className="folder-path" title={draft.outDir}>{draft.outDir}</span>
-                  <button className="mini-btn" onClick={() => void chooseFolder('outDir')}>
-                    <IconFolder size={15} /> {t('field.change')}
-                  </button>
-                </div>
+                {isWeb ? (
+                  <p className="field-hint">{t('web.targetHint')}</p>
+                ) : (
+                  <div className="folder-row">
+                    <span className="folder-path" title={draft.outDir}>{draft.outDir}</span>
+                    <button className="mini-btn" onClick={() => void chooseFolder('outDir')}>
+                      <IconFolder size={15} /> {t('field.change')}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="settings-group">
@@ -309,18 +316,20 @@ export function SettingsModal ({
                       ))}
                     </select>
                   </label>
-                  <label className="field">
-                    <span className="field-label">{t('settings.maxParallel')}</span>
-                    <select
-                      value={draft.maxParallel}
-                      onChange={(event) => patch({ maxParallel: Number(event.target.value) })}
-                    >
-                      <option value={1}>1</option>
-                      <option value={2}>2</option>
-                      <option value={3}>3</option>
-                    </select>
-                    <span className="field-hint">{t('settings.maxParallelHint')}</span>
-                  </label>
+                  {!isWeb && (
+                    <label className="field">
+                      <span className="field-label">{t('settings.maxParallel')}</span>
+                      <select
+                        value={draft.maxParallel}
+                        onChange={(event) => patch({ maxParallel: Number(event.target.value) })}
+                      >
+                        <option value={1}>1</option>
+                        <option value={2}>2</option>
+                        <option value={3}>3</option>
+                      </select>
+                      <span className="field-hint">{t('settings.maxParallelHint')}</span>
+                    </label>
+                  )}
                   <label className="field">
                     <span className="field-label">{t('settings.subtitles')}</span>
                     <select
@@ -363,22 +372,26 @@ export function SettingsModal ({
                   <span className="field-hint">{t('settings.filenameHint')}</span>
                 </label>
 
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={draft.notifyOnDone}
-                    onChange={(event) => patch({ notifyOnDone: event.target.checked })}
-                  />
-                  <span>{t('settings.notify')}</span>
-                </label>
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={draft.saveHistory}
-                    onChange={(event) => patch({ saveHistory: event.target.checked })}
-                  />
-                  <span>{t('settings.saveHistory')}</span>
-                </label>
+                {!isWeb && (
+                  <>
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={draft.notifyOnDone}
+                        onChange={(event) => patch({ notifyOnDone: event.target.checked })}
+                      />
+                      <span>{t('settings.notify')}</span>
+                    </label>
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={draft.saveHistory}
+                        onChange={(event) => patch({ saveHistory: event.target.checked })}
+                      />
+                      <span>{t('settings.saveHistory')}</span>
+                    </label>
+                  </>
+                )}
               </div>
 
               <div className="settings-group">
@@ -407,6 +420,7 @@ export function SettingsModal ({
                 </label>
               </div>
 
+              {!isWeb && (
               <div className="settings-group">
                 <h3>{t('settings.converter')}</h3>
                 <div className="settings-grid">
@@ -477,6 +491,9 @@ export function SettingsModal ({
                 </label>
                 <p className="field-hint">{t('settings.convertOverwriteHint')}</p>
               </div>
+              )}
+
+              {isWeb && <p className="field-hint">{t('web.settingsHint')}</p>}
             </>
           )}
 

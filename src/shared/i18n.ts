@@ -421,7 +421,32 @@ const de: Record<string, string> = {
   'conv.source': 'Quelle',
   'conv.size': 'Größe',
   'conv.duration': 'Dauer',
-  'conv.noDuration': 'unbekannt'
+  'conv.noDuration': 'unbekannt',
+
+  'web.badge': 'Web',
+  'web.banner': 'Web-Version: Link analysieren, Optionen wählen und den yt-dlp-Befehl kopieren. Downloads und Konvertierung laufen in der Desktop-App.',
+  'web.footer': 'Web-Version · Downloads mit der Desktop-App',
+  'web.targetHint': 'Ordner wird in der Desktop-App gewählt',
+  'web.settingsHint': 'Einstellungen dieser Web-Version werden lokal im Browser gespeichert.',
+  'web.playlistNote': 'Playlist-Link: Die Web-Version zeigt nur das erste Video – Playlists lädt die Desktop-App.',
+  'web.desktopOnly': 'Downloads und Konvertierung sind in der Web-Version nicht möglich – nutze die Desktop-App.',
+  'web.getDesktop': 'Desktop-App herunterladen',
+  'web.cta.title': 'Weiter in der Desktop-App',
+  'web.cta.sub': 'Diese Web-Version analysiert Links und bereitet den Befehl vor. Für den eigentlichen Download brauchst du die Desktop-App mit yt-dlp und ffmpeg.',
+  'web.cta.button': 'Befehl ansehen',
+  'web.cta.command': 'Befehl',
+  'web.cta.copy': 'Kopieren',
+  'web.cta.copied': 'Kopiert.',
+  'web.cta.copyFailed': 'Kopieren nicht möglich – bitte manuell markieren.',
+  'web.cta.zipNote': '„Alle Dateien als ZIP“ ist eine Funktion der Desktop-App.',
+  'web.guide.title': 'So funktioniert die Web-Version',
+  'web.guide.step1': 'Link einfügen und analysieren – Titel, Kanal und Thumbnail kommen von YouTube.',
+  'web.guide.step2': 'Optionen wählen: Modus, Qualität, Container, Untertitel und Dateinamen.',
+  'web.guide.step3': 'Befehl kopieren und in der Desktop-App ausführen – oder die App direkt herunterladen.',
+  'web.guide.limits': 'Nicht verfügbar im Browser: echte Downloads, Playlists, Cookies, Konvertierung und Selbstreparatur.',
+  'web.error.notYoutube': 'Nur YouTube-Links werden unterstützt.',
+  'web.error.notFound': 'Video nicht gefunden oder nicht öffentlich zugänglich.',
+  'web.error.fetch': 'YouTube konnte nicht erreicht werden. Bitte erneut versuchen.'
 }
 
 const en: Record<string, string> = {
@@ -845,7 +870,32 @@ const en: Record<string, string> = {
   'conv.source': 'Source',
   'conv.size': 'Size',
   'conv.duration': 'Duration',
-  'conv.noDuration': 'unknown'
+  'conv.noDuration': 'unknown',
+
+  'web.badge': 'Web',
+  'web.banner': 'Web version: analyse a link, pick your options and copy the yt-dlp command. Downloads and conversion run in the desktop app.',
+  'web.footer': 'Web version · downloads with the desktop app',
+  'web.targetHint': 'Folder is chosen in the desktop app',
+  'web.settingsHint': 'Settings for this web version are stored locally in your browser.',
+  'web.playlistNote': 'Playlist link: the web version only shows the first video – playlists are handled by the desktop app.',
+  'web.desktopOnly': 'Downloads and conversion are not possible in the web version – use the desktop app.',
+  'web.getDesktop': 'Download desktop app',
+  'web.cta.title': 'Continue in the desktop app',
+  'web.cta.sub': 'The web version analyses links and prepares the command. The actual download needs the desktop app with yt-dlp and ffmpeg.',
+  'web.cta.button': 'Show command',
+  'web.cta.command': 'Command',
+  'web.cta.copy': 'Copy',
+  'web.cta.copied': 'Copied.',
+  'web.cta.copyFailed': 'Copying failed – please select manually.',
+  'web.cta.zipNote': '“All files as ZIP” is a desktop app feature.',
+  'web.guide.title': 'How the web version works',
+  'web.guide.step1': 'Paste a link and analyse – title, channel and thumbnail come from YouTube.',
+  'web.guide.step2': 'Choose your options: mode, quality, container, subtitles and file name.',
+  'web.guide.step3': 'Copy the command and run it in the desktop app – or download the app directly.',
+  'web.guide.limits': 'Not available in the browser: real downloads, playlists, cookies, conversion and self-repair.',
+  'web.error.notYoutube': 'Only YouTube links are supported.',
+  'web.error.notFound': 'Video not found or not publicly available.',
+  'web.error.fetch': 'Could not reach YouTube. Please try again.'
 }
 
 const dictionaries: Record<Language, Record<string, string>> = { de, en }

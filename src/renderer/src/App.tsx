@@ -18,6 +18,7 @@ import type {
   VideoDetails,
   VideoInfo
 } from '../../shared/types'
+import { buildYtDlpCommand } from '../../shared/command'
 import { api, isWeb } from './api'
 import { createT } from '../../shared/i18n'
 import { I18nContext } from './i18n'
@@ -47,6 +48,7 @@ import {
 import { HistoryRow, JobRow } from './components/Queue'
 import { SettingsModal, type SettingsTab } from './components/SettingsModal'
 import { ConverterPage } from './components/ConverterPage'
+import { WebCta, WebGuide } from './components/WebGuide'
 
 type View = 'download' | 'convert'
 type QueueTab = 'active' | 'history'
@@ -143,6 +145,7 @@ export default function App (): ReactNode {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance')
   const [everythingOpen, setEverythingOpen] = useState(false)
   const [everythingFormat, setEverythingFormat] = useState<ThumbnailFormat>('jpg')
+  const [webCtaOpen, setWebCtaOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
   const lang = settings?.language ?? 'de'
@@ -278,6 +281,11 @@ export default function App (): ReactNode {
 
   const startDownload = async (): Promise<void> => {
     if (!info || !settings) return
+    // Die Web-Version kann nicht herunterladen – sie zeigt den fertigen Befehl.
+    if (isWeb) {
+      setWebCtaOpen(true)
+      return
+    }
     const base = {
       mode,
       quality,
@@ -503,6 +511,30 @@ export default function App (): ReactNode {
     )
   }
 
+  /* Fertiger yt-dlp-Befehl für die Web-Version (gleiche Optionen wie der Download). */
+  const webCommand =
+    isWeb && info
+      ? buildYtDlpCommand(
+          {
+            url: info.webpageUrl || url,
+            title: info.title,
+            videoId: info.id,
+            thumbnail: info.thumbnail,
+            mode,
+            quality,
+            videoContainer,
+            audioFormat,
+            bothContainer,
+            embedMeta: settings.embedMeta,
+            embedThumbnail: mode === 'audio' ? embedThumbnail : false,
+            saveThumbnail: settings.saveThumbnail,
+            thumbnailFormat: settings.thumbnailFormat,
+            zip: settings.zipDownloads
+          },
+          settings
+        )
+      : null
+
   return (
     <I18nContext.Provider value={{ lang, t }}>
       <div
@@ -529,6 +561,7 @@ export default function App (): ReactNode {
           <div className="brand">
             <span className="brand-logo"><IconVideo size={19} /></span>
             <span className="brand-name">YT Downloader</span>
+            {isWeb && <span className="web-badge">{t('web.badge')}</span>}
           </div>
 
           <nav className="nav">
@@ -538,12 +571,14 @@ export default function App (): ReactNode {
             >
               <IconDownload size={16} /> {t('nav.download')}
             </button>
-            <button
-              className={`nav-btn${view === 'convert' ? ' is-active' : ''}`}
-              onClick={() => setView('convert')}
-            >
-              <IconFile size={16} /> {t('nav.convert')}
-            </button>
+            {!isWeb && (
+              <button
+                className={`nav-btn${view === 'convert' ? ' is-active' : ''}`}
+                onClick={() => setView('convert')}
+              >
+                <IconFile size={16} /> {t('nav.convert')}
+              </button>
+            )}
           </nav>
 
           <div className="topbar-actions">
@@ -575,9 +610,11 @@ export default function App (): ReactNode {
                   </span>
                 </button>
               )}
-            <span className="bin-status" title={bins.binDir}>
-              {bins.ok ? `yt-dlp ${bins.ytDlpVersion ?? ''}` : t('app.toolsMissingBadge')}
-            </span>
+            {!isWeb && (
+              <span className="bin-status" title={bins.binDir}>
+                {bins.ok ? `yt-dlp ${bins.ytDlpVersion ?? ''}` : t('app.toolsMissingBadge')}
+              </span>
+            )}
             <button
               className="icon-btn"
               title={t('tooltip.settings')}
@@ -591,7 +628,13 @@ export default function App (): ReactNode {
           </div>
         </header>
 
-        {!bins.ok && (
+        {isWeb && (
+          <div className="banner banner--info web-banner">
+            <span className="banner-text">{t('web.banner')}</span>
+          </div>
+        )}
+
+        {!bins.ok && !isWeb && (
           <div className="banner banner--warn">
             <span className="banner-text">
               {t('app.toolsMissing', { files: bins.missing.join(', ') })}
@@ -964,12 +1007,18 @@ export default function App (): ReactNode {
 
                       <div className="field field--target">
                         <span className="field-label">{t('field.targetDir')}</span>
-                        <div className="target-row">
-                          <span className="target-path" title={settings.outDir}>{settings.outDir}</span>
-                          <button className="mini-btn" onClick={() => void changeFolder()}>
-                            <IconFolder size={15} /> {t('field.change')}
-                          </button>
-                        </div>
+                        {isWeb ? (
+                          <div className="target-row">
+                            <span className="target-path">{t('web.targetHint')}</span>
+                          </div>
+                        ) : (
+                          <div className="target-row">
+                            <span className="target-path" title={settings.outDir}>{settings.outDir}</span>
+                            <button className="mini-btn" onClick={() => void changeFolder()}>
+                              <IconFolder size={15} /> {t('field.change')}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1029,28 +1078,35 @@ export default function App (): ReactNode {
                         {outputHint()}
                       </span>
                       <div className="download-actions">
-                        <button
-                          className="ghost-btn ghost-btn--big"
-                          onClick={() => {
-                            setEverythingFormat(settings.thumbnailFormat)
-                            setEverythingOpen(true)
-                          }}
-                        >
-                          <IconLayers size={18} />
-                          {t('download.everything')}
-                        </button>
+                        {!isWeb && (
+                          <button
+                            className="ghost-btn ghost-btn--big"
+                            onClick={() => {
+                              setEverythingFormat(settings.thumbnailFormat)
+                              setEverythingOpen(true)
+                            }}
+                          >
+                            <IconLayers size={18} />
+                            {t('download.everything')}
+                          </button>
+                        )}
                         <button
                           className="primary-btn primary-btn--big"
                           onClick={() => void startDownload()}
                         >
                           <IconDownload size={19} />
-                          {t('download.button')}
+                          {isWeb ? t('web.cta.button') : t('download.button')}
                         </button>
                       </div>
                     </div>
                   </section>
                 )}
 
+                {isWeb && info && /[?&]list=/.test(url) && (
+                  <div className="banner banner--info">{t('web.playlistNote')}</div>
+                )}
+
+                {!isWeb && (
                 <section className="queue">
                   <div className="queue-head">
                     <h2>{t('queue.title')}</h2>
@@ -1119,9 +1175,12 @@ export default function App (): ReactNode {
                         )
                     )}
                 </section>
+                )}
+
+                {isWeb && <WebGuide command={webCommand} />}
 
                 <footer className="footer">
-                  <span>{t('app.footerTools')}</span>
+                  <span>{isWeb ? t('web.footer') : t('app.footerTools')}</span>
                   <span>{t('app.footerLegal')}</span>
                 </footer>
               </>
@@ -1219,6 +1278,14 @@ export default function App (): ReactNode {
             repairing={repairing}
             repairProgress={repairProgress}
             repairTools={repairTools}
+          />
+        )}
+
+        {isWeb && webCtaOpen && (
+          <WebCta
+            command={webCommand}
+            zip={Boolean(settings.zipDownloads)}
+            onClose={() => setWebCtaOpen(false)}
           />
         )}
 
