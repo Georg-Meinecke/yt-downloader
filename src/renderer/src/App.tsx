@@ -18,6 +18,7 @@ import type {
   VideoDetails,
   VideoInfo
 } from '../../shared/types'
+import { api, isWeb } from './api'
 import { createT } from '../../shared/i18n'
 import { I18nContext } from './i18n'
 import { applyTheme } from './theme'
@@ -161,7 +162,7 @@ export default function App (): ReactNode {
   }
 
   const refreshState = async (): Promise<void> => {
-    const state = await window.api.getState()
+    const state = await api.getState()
     setSettings(state.settings)
     setBins(state.bins)
     setJobs(state.jobs)
@@ -172,15 +173,15 @@ export default function App (): ReactNode {
 
   useEffect(() => {
     let alive = true
-    window.api.getState().then((state) => {
+    api.getState().then((state) => {
       if (alive) applyState(state)
     })
-    const offQueue = window.api.onQueue(setJobs)
-    const offHistory = window.api.onHistory(setHistory)
-    const offConvert = window.api.onConvertQueue(setConvertJobs)
-    const offToast = window.api.onToast(setToast)
-    const offUpdate = window.api.onUpdate(setUpdate)
-    const offRepair = window.api.onBinariesProgress(setRepairProgress)
+    const offQueue = api.onQueue(setJobs)
+    const offHistory = api.onHistory(setHistory)
+    const offConvert = api.onConvertQueue(setConvertJobs)
+    const offToast = api.onToast(setToast)
+    const offUpdate = api.onUpdate(setUpdate)
+    const offRepair = api.onBinariesProgress(setRepairProgress)
     return () => {
       alive = false
       offQueue()
@@ -221,7 +222,7 @@ export default function App (): ReactNode {
     setDescOpen(false)
     setTagsOpen(false)
     try {
-      const result = await window.api.fetchInfo(target, playlistMode)
+      const result = await api.fetchInfo(target, playlistMode)
       setInfo(result)
       setUrl(target)
       setLoadAll(Boolean(result.entries && result.entries.length > 0))
@@ -237,7 +238,7 @@ export default function App (): ReactNode {
     setRepairing(true)
     setRepairProgress(null)
     try {
-      const result = await window.api.repairBinaries()
+      const result = await api.repairBinaries()
       setBins(result.bins)
       if (result.ok) {
         setToast(t('app.repairDone'))
@@ -254,7 +255,7 @@ export default function App (): ReactNode {
   }
 
   const pasteFromClipboard = async (): Promise<void> => {
-    const text = (await window.api.readClipboard()).trim()
+    const text = (await api.readClipboard()).trim()
     if (!text) {
       setError(t('error.clipboardEmpty'))
       return
@@ -264,14 +265,14 @@ export default function App (): ReactNode {
   }
 
   const changeFolder = async (): Promise<void> => {
-    const selected = await window.api.chooseFolder()
+    const selected = await api.chooseFolder()
     if (!selected) return
-    const updated = await window.api.updateSettings({ outDir: selected })
+    const updated = await api.updateSettings({ outDir: selected })
     setSettings(updated)
   }
 
   const updateSettings = async (patch: Partial<Settings>): Promise<void> => {
-    const updated = await window.api.updateSettings(patch)
+    const updated = await api.updateSettings(patch)
     setSettings(updated)
   }
 
@@ -308,7 +309,7 @@ export default function App (): ReactNode {
         }]
 
     try {
-      await window.api.addDownloads(requests)
+      await api.addDownloads(requests)
       setToast(
         requests.length > 1
           ? t('app.toastAddedMany', { count: requests.length })
@@ -353,7 +354,7 @@ export default function App (): ReactNode {
         }]
 
     try {
-      await window.api.addBundles(requests)
+      await api.addBundles(requests)
       setEverythingOpen(false)
       void updateSettings({ thumbnailFormat: everythingFormat })
       setToast(
@@ -1071,12 +1072,12 @@ export default function App (): ReactNode {
                     <span className="queue-spacer" />
                     <button
                       className="link-btn"
-                      onClick={() => void window.api.openPath(settings.outDir)}
+                      onClick={() => void api.openPath(settings.outDir)}
                     >
                       <IconFolder size={15} /> {t('queue.openFolder')}
                     </button>
                     {queueTab === 'history' && history.length > 0 && (
-                      <button className="link-btn" onClick={() => void window.api.clearHistory()}>
+                      <button className="link-btn" onClick={() => void api.clearHistory()}>
                         <IconX size={15} /> {t('queue.clearHistory')}
                       </button>
                     )}
@@ -1092,10 +1093,10 @@ export default function App (): ReactNode {
                               <JobRow
                                 key={job.id}
                                 job={job}
-                                onCancel={(id) => void window.api.cancel(id)}
-                                onRetry={(id) => void window.api.retry(id)}
-                                onRemove={(id) => void window.api.remove(id)}
-                                onShow={(path) => void window.api.showItem(path)}
+                                onCancel={(id) => void api.cancel(id)}
+                                onRetry={(id) => void api.retry(id)}
+                                onRemove={(id) => void api.remove(id)}
+                                onShow={(path) => void api.showItem(path)}
                               />
                             ))}
                           </div>
@@ -1110,8 +1111,8 @@ export default function App (): ReactNode {
                               <HistoryRow
                                 key={job.id}
                                 job={job}
-                                onRemove={(id) => void window.api.removeHistory(id)}
-                                onShow={(path) => void window.api.showItem(path)}
+                                onRemove={(id) => void api.removeHistory(id)}
+                                onShow={(path) => void api.showItem(path)}
                               />
                             ))}
                           </div>

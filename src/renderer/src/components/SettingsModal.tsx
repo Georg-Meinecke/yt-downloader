@@ -12,6 +12,7 @@ import type {
   ThemeName,
   UpdateState
 } from '../../../shared/types'
+import { api, isWeb } from '../api'
 import { CONVERT_TARGETS, COOKIES_BROWSERS } from '../../../shared/types'
 import { useI18n } from '../i18n'
 import { ACCENT_COLORS } from '../theme'
@@ -82,7 +83,7 @@ export function SettingsModal ({
   }
 
   const chooseFolder = async (target: 'outDir' | 'convertOutDir'): Promise<void> => {
-    const selected = await window.api.chooseFolder()
+    const selected = await api.chooseFolder()
     if (!selected) return
     patch({ [target]: selected } as Partial<Settings>)
   }
@@ -90,7 +91,7 @@ export function SettingsModal ({
   const save = async (): Promise<void> => {
     setSaving(true)
     try {
-      const saved = await window.api.updateSettings(draft)
+      const saved = await api.updateSettings(draft)
       onSaved(saved)
       onClose()
     } finally {
@@ -102,7 +103,7 @@ export function SettingsModal ({
     setUpdating(true)
     setUpdateMessage(null)
     try {
-      const result = await window.api.updateYtDlp()
+      const result = await api.updateYtDlp()
       setUpdateMessage(result.message)
       await onRefreshState()
     } finally {
@@ -112,7 +113,7 @@ export function SettingsModal ({
 
   const reset = async (): Promise<void> => {
     if (!window.confirm(t('settings.confirmReset'))) return
-    const resetSettings = await window.api.resetSettings()
+    const resetSettings = await api.resetSettings()
     setDraft(resetSettings)
     onSaved(resetSettings)
     onToast(t('app.toastReset'))
@@ -122,7 +123,7 @@ export function SettingsModal ({
   const checkAppUpdate = async (): Promise<void> => {
     setCheckingUpdate(true)
     try {
-      await window.api.checkAppUpdate()
+      await api.checkAppUpdate()
       await onRefreshState()
     } finally {
       setCheckingUpdate(false)
@@ -132,7 +133,7 @@ export function SettingsModal ({
   const installAppUpdate = async (): Promise<void> => {
     setInstallingUpdate(true)
     try {
-      await window.api.installAppUpdate()
+      await api.installAppUpdate()
     } finally {
       setInstallingUpdate(false)
     }
@@ -594,7 +595,7 @@ export function SettingsModal ({
                   <span className="field-hint">{t('update.sourceHint')}</span>
                 </label>
                 {!update.source.toLowerCase().startsWith('http') && (
-                  <button className="mini-btn" onClick={() => void window.api.openUpdateDir()}>
+                  <button className="mini-btn" onClick={() => void api.openUpdateDir()}>
                     <IconExternal size={15} /> {t('update.openFolder')}
                   </button>
                 )}
@@ -667,7 +668,7 @@ export function SettingsModal ({
               <div className="settings-group">
                 <h3>{t('settings.dataSection')}</h3>
                 <div className="tool-actions">
-                  <button className="mini-btn" onClick={() => void window.api.openDataDir()}>
+                  <button className="mini-btn" onClick={() => void api.openDataDir()}>
                     <IconExternal size={15} /> {t('settings.openDataDir')}
                   </button>
                   <button className="mini-btn mini-btn--danger" onClick={() => void reset()}>

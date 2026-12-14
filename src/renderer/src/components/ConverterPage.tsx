@@ -8,6 +8,7 @@ import {
   type ProbeResult,
   type Settings
 } from '../../../shared/types'
+import { api } from '../api'
 import { useI18n } from '../i18n'
 import { formatBytes, formatDuration } from '../utils'
 import {
@@ -193,7 +194,7 @@ export function ConverterPage ({
     if (unique.length === 0) return
     setProbing(true)
     try {
-      const probed = await window.api.probeMedia(unique)
+      const probed = await api.probeMedia(unique)
       setFiles((prev) => [...prev, ...probed])
     } finally {
       setProbing(false)
@@ -201,7 +202,7 @@ export function ConverterPage ({
   }
 
   const chooseFiles = async (): Promise<void> => {
-    const paths = await window.api.chooseMediaFiles()
+    const paths = await api.chooseMediaFiles()
     if (paths.length > 0) await addPaths(paths)
   }
 
@@ -210,7 +211,7 @@ export function ConverterPage ({
     event.stopPropagation()
     setDragOver(false)
     const paths = Array.from(event.dataTransfer.files)
-      .map((file) => window.api.getPathForFile(file))
+      .map((file) => api.getPathForFile(file))
       .filter(Boolean)
     void addPaths(paths)
   }
@@ -227,7 +228,7 @@ export function ConverterPage ({
     setBusy(true)
     try {
       for (const file of ready) {
-        await window.api.convertAdd({
+        await api.convertAdd({
           inputPath: file.path,
           target,
           quality,
@@ -438,7 +439,7 @@ export function ConverterPage ({
               <span className="target-path" title={outputDir}>{outputDir}</span>
               <button
                 className="mini-btn"
-                onClick={() => void window.api.openDataDir()}
+                onClick={() => void api.openDataDir()}
                 title={t('tooltip.openFolder')}
               >
                 <IconFolder size={15} />
@@ -480,10 +481,10 @@ export function ConverterPage ({
                 <ConvertRow
                   key={job.id}
                   job={job}
-                  onCancel={(id) => void window.api.convertCancel(id)}
-                  onRetry={(id) => void window.api.convertRetry(id)}
-                  onRemove={(id) => void window.api.convertRemove(id)}
-                  onShow={(path) => void window.api.showItem(path)}
+                  onCancel={(id) => void api.convertCancel(id)}
+                  onRetry={(id) => void api.convertRetry(id)}
+                  onRemove={(id) => void api.convertRemove(id)}
+                  onShow={(path) => void api.showItem(path)}
                 />
               ))}
             </div>
