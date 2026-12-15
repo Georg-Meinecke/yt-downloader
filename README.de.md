@@ -24,7 +24,8 @@ Dieselbe Oberfläche läuft auch im Browser – ohne Installation, gehostet auf 
 
 Die Web-Version analysiert YouTube-Links (Titel, Kanal und Thumbnail über YouTubes
 oEmbed-Schnittstelle), merkt sich Sprache und Theme lokal und erzeugt den passenden
-`yt-dlp`-Befehl für die gewählten Optionen – mit einem Klick kopierbar.
+`yt-dlp`-Befehl für die gewählten Optionen – inklusive der erweiterten (SponsorBlock,
+Clip, Codec/FPS, Bitrate, Netzwerk-Limits) – mit einem Klick kopierbar.
 
 **Nicht möglich im Browser:** echte Downloads, Playlists, Cookies, Konvertierung und
 Werkzeug-Reparatur. GitHub Pages liefert nur statische Dateien, hinter der Seite
@@ -61,7 +62,7 @@ Warnung:
 | Modus | Ergebnis |
 |---|---|
 | **Nur Video** | MP4 (H.264 bevorzugt) bzw. WebM – ohne Tonspur |
-| **Nur Audio** | MP3 (320 kbps), M4A, WAV oder FLAC |
+| **Nur Audio** | MP3 (128–320 kbps wählbar), M4A, WAV oder FLAC |
 | **Video + Audio** | **MKV** mit getrennten Video-/Tonspuren (ohne Neukodierung) oder MP4 (H.264/AAC) |
 | **Alles herunterladen** | Video, Audio, Video+Audio, Untertitel (DE/EN) und Thumbnail in einem Schritt |
 
@@ -77,6 +78,15 @@ im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video
   generierter Spuren). Scheitert der Untertitel-Download (z. B. HTTP 429), lädt die App den
   Rest automatisch ohne Untertitel nach.
 - **Thumbnail:** als eingebettetes Cover (Audio) und/oder eigene Bilddatei (JPG/PNG/WebP).
+- **Erweiterte Optionen** (einklappbar unter der Download-Leiste): bevorzugter Codec
+  (H.264/VP9/AV1), FPS-Limit (30/60), Audio-Bitrate (128–320 kbps), **SponsorBlock**
+  (Segmente markieren oder herausschneiden, nach Kategorie), **Clip** (Start/Ende –
+  nur dieser Teil wird geladen), eingebettete Untertitel, eine Datei pro Kapitel
+  sowie Info-JSON/Description als Zusatzdateien.
+- **Netzwerk & Experten:** Tempo-Limit (`--limit-rate`), parallele Fragmente, Proxy
+  und beliebige zusätzliche `yt-dlp`-Argumente. Diese Optionen teilen sich Desktop
+  und Web-Version, der kopierbare Befehl bleibt dadurch identisch mit einem echten
+  Download.
 - **Parallele Downloads:** 1–3 gleichzeitig, weitere warten in der Queue.
 - **Verlauf:** abgeschlossene Downloads bleiben über Neustarts hinweg erhalten.
 - **Fertig-Benachrichtigung** mit Klick zum Ordner.

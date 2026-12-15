@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] – 2026-12-15
+
+### Added
+
+- **Advanced download options**, shared by the desktop app and the web version:
+  preferred codec (H.264/VP9/AV1), frame-rate cap (30/60 fps), audio bitrate
+  (128–320 kbps instead of a fixed 320), **SponsorBlock** (mark or cut out
+  sponsor segments, category by category), a **clip** (start/end time – only that
+  part is downloaded), embedded subtitles, one file per chapter
+  (`--split-chapters`) and info-JSON/description sidecars.
+- **Network & expert settings:** speed limit (`--limit-rate`), parallel
+  fragments, a proxy and arbitrary extra `yt-dlp` arguments – all of them appear
+  in the copyable command of the web version as well.
+- `npm run check:args`: compiles `src/shared` and asserts the generated yt-dlp
+  arguments (55 checks), so a desktop download and the web command cannot drift
+  apart. The CI runs it next to the typecheck.
+
+### Changed
+
+- All download options are now produced by one shared `src/shared/args.ts`
+  (`buildOptionArgs`): the desktop process only adds progress templates, the
+  FFmpeg path and the target folder, the web version adds `-o` and the URL.
+  Defaults and validation for the new options live in
+  `src/shared/download-options.ts`.
+- The command shown in the web version gained `--no-playlist` and quotes
+  shell-sensitive characters (`?`, `*`, `[`, `&`, …), so it is safe to paste into
+  bash/zsh.
+- GitHub Actions updated to `checkout` v7, `setup-node` v7 and `cache` v6;
+  `@types/node` deliberately stays on v24 because Electron 45 ships Node 24.
+
+### Fixed
+
+- `npm run typecheck` now runs `tsc -b --noEmit`. The previous `tsc --noEmit`
+  compiled nothing at all (solution-style tsconfig with `files: []`), so the CI
+  typecheck was a no-op – it now checks every file and had real errors to report.
+- Nullability of `proc.stdout` / `proc.stderr` in `runYtDlp`.
+
 ## [1.7.0] – 2026-12-14
 
 ### Added

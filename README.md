@@ -23,7 +23,9 @@ The same UI also runs in the browser – no installation, hosted on GitHub Pages
 
 It analyses a YouTube link (title, channel and thumbnail via YouTube's oEmbed
 endpoint), keeps your language/theme settings locally, and builds the exact
-`yt-dlp` command for the options you picked – ready to copy with one click.
+`yt-dlp` command for the options you picked – including the advanced ones
+(SponsorBlock, clip, codec/frame rate, bitrate, network limits) – ready to copy
+with one click.
 
 **Not possible in the browser:** actual downloads, playlists, cookies, conversion
 and tool repair. GitHub Pages only serves static files, so there is no `yt-dlp` or
@@ -61,7 +63,7 @@ Grab the latest build for your system from the
 | Mode | Result |
 |---|---|
 | **Video only** | MP4 (H.264 preferred) or WebM – no audio track |
-| **Audio only** | MP3 (320 kbps), M4A, WAV or FLAC |
+| **Audio only** | MP3 (128–320 kbps selectable), M4A, WAV or FLAC |
 | **Video + Audio** | **MKV** with separate video/audio streams (no re-encoding) or MP4 (H.264/AAC) |
 | **Download everything** | Video, audio, video+audio, subtitles (DE/EN) and thumbnail in one step |
 
@@ -77,6 +79,14 @@ independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …
   auto-generated tracks). If a subtitle download fails (e.g. HTTP 429) the rest is fetched
   automatically without subtitles.
 - **Thumbnail:** optional embedded cover (audio) and/or separate image file (JPG/PNG/WebP).
+- **Advanced options** (collapsible under the download bar): preferred codec
+  (H.264/VP9/AV1), frame-rate cap (30/60 fps), audio bitrate (128–320 kbps),
+  **SponsorBlock** (mark or cut out sponsor segments, category by category),
+  a **clip** (start/end time – only that part is downloaded), embedded subtitles,
+  one file per chapter and info-JSON/description sidecars.
+- **Network & experts:** speed limit (`--limit-rate`), parallel fragments, a proxy
+  and arbitrary extra `yt-dlp` arguments. These options are shared with the web
+  version, so its copyable command stays identical to a real download.
 - **Parallel downloads:** 1–3 at a time, the rest wait in the queue.
 - **History:** finished downloads survive restarts.
 - **Done notification** with click-to-folder.
