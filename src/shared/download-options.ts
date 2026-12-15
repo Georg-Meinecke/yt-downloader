@@ -47,9 +47,38 @@ export const DOWNLOAD_OPTION_DEFAULTS: Pick<
   writeInfoJson: false,
   writeDescription: false,
   rateLimit: '',
-  concurrentFragments: 1,
+  // YouTube liefert DASH-Fragmente; mit 8 parallelen Verbindungen lädt yt-dlp
+  // deutlich schneller als mit einer einzigen.
+  concurrentFragments: 8,
   proxy: '',
   extraArgs: ''
+}
+
+/**
+ * Version der gespeicherten Einstellungen.
+ *
+ * Wird angehoben, wenn sich ein Standardwert ändert und alte Daten einmalig
+ * migriert werden müssen. Der Wert liegt bewusst **hier** (neben den Defaults),
+ * damit Desktop- und Web-Speicher dieselbe Migration ausführen.
+ */
+export const SETTINGS_REV = 2
+
+/**
+ * Führt die einmalige Migration alter Einstellungen durch.
+ *
+ * Bis 1.8.0 war `concurrentFragments` standardmäßig 1 (eine Verbindung) –
+ * für YouTube-DASH der größte Bremsklotz. Wer den Wert nie angepasst hat,
+ * bekommt jetzt den schnelleren Standard 8. Eine danach bewusst gewählte 1
+ * bleibt erhalten, weil `settingsRev` dann schon aktuell ist.
+ */
+export function migrateDownloadOptions<T extends { concurrentFragments: number }> (
+  raw: Record<string, unknown>,
+  options: T
+): T {
+  const rev = typeof raw.settingsRev === 'number' ? raw.settingsRev : 0
+  if (rev >= SETTINGS_REV) return options
+  if (raw.concurrentFragments === 1) options.concurrentFragments = 8
+  return options
 }
 
 /** `500K`, `2M`, `4.2M` – sonst ungültig. */

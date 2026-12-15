@@ -87,7 +87,7 @@ export function buildDownloadArgs (
     '--trim-filenames', '180',
     '--ffmpeg-location', bins.ffmpeg,
     '--progress-template',
-    'download:DLPROG|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
+    'download:DLPROG|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(progress.filename)s',
     '--progress-template', 'postprocess:PPPROG|%(progress.status)s',
     '-o', path.join(outDir, outputTemplate(settings.filenameTemplate, settings.splitChapters)),
     ...jsRuntimeArgs(bins.deno)

@@ -64,7 +64,7 @@ Warnung:
 | **Nur Video** | MP4 (H.264 bevorzugt) bzw. WebM – ohne Tonspur |
 | **Nur Audio** | MP3 (128–320 kbps wählbar), M4A, WAV oder FLAC |
 | **Video + Audio** | **MKV** mit getrennten Video-/Tonspuren (ohne Neukodierung) oder MP4 (H.264/AAC) |
-| **Alles herunterladen** | Video, Audio, Video+Audio, Untertitel (DE/EN) und Thumbnail in einem Schritt |
+| **Alles herunterladen** | Video, Audio, Video+Audio, Untertitel (DE/EN) und Thumbnail – **einmal** geladen, Video- und Audiodatei entstehen lokal |
 
 Beim Kombi-Modus bleibt die Tonspur ein eigener Stream im Container. Dadurch lässt sie sich
 im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video bearbeiten.
@@ -83,10 +83,18 @@ im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video
   (Segmente markieren oder herausschneiden, nach Kategorie), **Clip** (Start/Ende –
   nur dieser Teil wird geladen), eingebettete Untertitel, eine Datei pro Kapitel
   sowie Info-JSON/Description als Zusatzdateien.
-- **Netzwerk & Experten:** Tempo-Limit (`--limit-rate`), parallele Fragmente, Proxy
-  und beliebige zusätzliche `yt-dlp`-Argumente. Diese Optionen teilen sich Desktop
-  und Web-Version, der kopierbare Befehl bleibt dadurch identisch mit einem echten
-  Download.
+- **Netzwerk & Experten:** Tempo-Limit (`--limit-rate`), parallele Fragmente (Standard 8,
+  wählbar 1–16), Proxy und beliebige zusätzliche `yt-dlp`-Argumente. Diese Optionen teilen
+  sich Desktop und Web-Version, der kopierbare Befehl bleibt dadurch identisch mit einem
+  echten Download.
+- **Fortschritt:** jeder aktive Auftrag zeigt einen Ring mit dem Gesamtprozentwert,
+  geladenen/gesamten Bytes, Speed, Restzeit und Fragmentanzahl – plus einer Checkliste,
+  was genau noch fehlt (Video+Audio, Untertitel, Thumbnail, Video-Datei, Audio-Datei,
+  ZIP), je Schritt mit ✓ / ● / ○.
+- **Schnellere Downloads:** standardmäßig acht parallele Fragmente, und „Alles
+  herunterladen“ lädt den Video+Audio-Stream nur **einmal** – Video- und Audiodatei
+  werden lokal mit FFmpeg abgeleitet (Stream-Copy bzw. Konvertierung), statt ein
+  zweites und drites Mal geladen zu werden. Das halbiert die Netzlast ungefähr.
 - **Parallele Downloads:** 1–3 gleichzeitig, weitere warten in der Queue.
 - **Verlauf:** abgeschlossene Downloads bleiben über Neustarts hinweg erhalten.
 - **Fertig-Benachrichtigung** mit Klick zum Ordner.
@@ -227,17 +235,21 @@ Linux ersetzt sich nur das AppImage, eine `.deb`-Installation öffnet die Releas
 
 - **Electron + React + TypeScript**, gebaut mit electron-vite.
 - `src/main` – Hauptprozess: Download-Manager (`manager.ts`), yt-dlp-Wrapper (`ytdlp.ts`),
-  FFmpeg-Konverter (`converter.ts`), Werkzeug-Erkennung/-Reparatur (`binaries.ts`),
+  FFmpeg-Konverter (`converter.ts`), FFmpeg-Helfer zum Ableiten der „Alles“-Dateien aus
+  einem einzigen Download (`ffmpeg.ts`), Werkzeug-Erkennung/-Reparatur (`binaries.ts`),
   Plattform-Mapping und Werkzeug-Quellen (`platform.ts`), Child-Prozess-Helfer
   (`proc.ts`), ZIP-Leser ohne Abhängigkeiten (`unzip.ts`), Updater (`updater.ts`),
   Settings-/Verlauf-Speicher, Return-YouTube-Dislike-Client (`ryd.ts`).
-- `src/renderer` – React-UI (Warteschlange, Konverter, Einstellungen, i18n).
+- `src/renderer` – React-UI (Warteschlange mit Fortschritts-Grafik, Konverter,
+  Einstellungen, i18n).
 - `src/renderer/src/api` – API-Adapter: `electron.ts` kapselt den Preload-/IPC-Bridge,
   `web.ts` implementiert dieselbe Schnittstelle im Browser (oEmbed-Metadaten,
   Einstellungen in `localStorage`); `index.ts` wählt zur Laufzeit aus – der UI-Code
   ist dadurch in beiden Apps identisch.
 - `src/shared` – gemeinsame Typen, die Übersetzungstabelle Deutsch/Englisch, der
-  yt-dlp-Format-Selektor und der Befehls-Builder der Web-Version.
+  yt-dlp-Format-Selektor, die Download-Optionen mit Validierung und der
+  Argument-Builder (`args.ts`), der Desktop-Download und Web-Befehl identisch
+  hält (`npm run check:args` sichert das mit 62 Prüfungen ab).
 - `scripts` – Binary-Fetcher (plattformabhängig), Icon-Generator (ICO/PNG/ICNS),
   Release-Build und Feed-Zusammenführung.
 - `vite.web.config.mts` – eigener Web-Build (`npm run build:web`), den der

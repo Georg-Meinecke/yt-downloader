@@ -1,5 +1,10 @@
 import { translate } from '../../../shared/i18n'
-import { DOWNLOAD_OPTION_DEFAULTS, sanitizeDownloadOptions } from '../../../shared/download-options'
+import {
+  DOWNLOAD_OPTION_DEFAULTS,
+  SETTINGS_REV,
+  migrateDownloadOptions,
+  sanitizeDownloadOptions
+} from '../../../shared/download-options'
 import type {
   Api,
   AppState,
@@ -79,6 +84,7 @@ function defaults (): Settings {
     convertTarget: 'mp4',
     updateSource: DEFAULT_UPDATE_SOURCE,
     autoInstallUpdates: false,
+    settingsRev: SETTINGS_REV,
     ...DOWNLOAD_OPTION_DEFAULTS
   }
 }
@@ -93,6 +99,10 @@ function normalize (raw: unknown): Settings {
     typeof r[key] === 'number' && Number.isFinite(r[key])
       ? Math.min(max, Math.max(min, r[key] as number))
       : fallback
+
+  // Gemeinsame Download-Optionen (Desktop + Web) an einem Ort validiert.
+  // Dort läuft auch die einmalige Migration alter Standardwerte.
+  const options = migrateDownloadOptions(r, sanitizeDownloadOptions(r, base))
 
   return {
     language: oneOf(r.language, LANGUAGES, base.language),
@@ -130,8 +140,8 @@ function normalize (raw: unknown): Settings {
     updateSource:
       typeof r.updateSource === 'string' ? r.updateSource : base.updateSource,
     autoInstallUpdates: bool('autoInstallUpdates', base.autoInstallUpdates),
-    // Gemeinsame Download-Optionen (Desktop + Web) an einem Ort validiert.
-    ...sanitizeDownloadOptions(r, base)
+    ...options,
+    settingsRev: SETTINGS_REV
   }
 }
 

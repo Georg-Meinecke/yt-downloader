@@ -1620,6 +1620,170 @@ button.tag-chip--more:hover {
   color: var(--muted-2);
 }
 
+/* ---------------- Fortschritts-Grafik: Ring + Checkliste ---------------- */
+
+.job-progress {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.job-progress-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.job-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.job-progress-stage {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-progress-left {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--muted-2);
+  white-space: nowrap;
+}
+
+.job-progress-meta {
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Ring */
+
+.ring {
+  flex-shrink: 0;
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--track);
+  stroke-width: 6;
+}
+
+.ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 32px 32px;
+  transition: stroke-dashoffset 0.35s ease;
+}
+
+.ring-value {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ring--processing .ring-fill { stroke: var(--warn); }
+.ring--processing .ring-value { fill: var(--warn); }
+.ring--done .ring-fill { stroke: var(--ok); }
+.ring--done .ring-value { fill: var(--ok); }
+.ring--error .ring-fill { stroke: var(--err); }
+.ring--error .ring-value { fill: var(--err); }
+.ring--canceled .ring-fill { stroke: var(--muted-2); }
+.ring--canceled .ring-value { fill: var(--muted-2); }
+.ring--queued .ring-value { fill: var(--muted); }
+
+/* Schritt-Checkliste */
+
+.job-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.job-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted-2);
+  white-space: nowrap;
+}
+
+.job-step--active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.job-step--done {
+  color: var(--muted);
+}
+
+.job-step--skipped {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.step-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.step-mark--done {
+  background: rgb(74 222 128 / 0.16);
+  color: var(--ok);
+}
+
+.step-mark--pending {
+  border: 1.5px solid var(--track);
+}
+
+.step-mark--active {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18);
+  animation: step-pulse 1.2s ease-in-out infinite;
+}
+
+.step-mark--skipped {
+  color: var(--muted-2);
+}
+
+@keyframes step-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@media (max-width: 560px) {
+  .job-progress {
+    gap: 9px;
+  }
+
+  .job-steps {
+    gap: 3px 9px;
+  }
+}
+
 .job-actions {
   display: flex;
   align-items: center;

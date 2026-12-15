@@ -3,6 +3,7 @@ import type { Job } from '../../../shared/types'
 import { useI18n } from '../i18n'
 import { formatDate } from '../utils'
 import { IconCheck, IconFolder, IconRefresh, IconTrash, IconX } from './Icons'
+import { JobProgress } from './JobProgress'
 
 function qualityLabel (height: number, t: (key: string) => string): string {
   if (height <= 0) return t('quality.best')
@@ -38,29 +39,12 @@ function statusText (
   t: (key: string, vars?: Record<string, string | number>) => string
 ): string {
   switch (job.status) {
+    // Warteschlange, Laden und Verarbeiten zeigt die Fortschritts-Grafik
+    // (Ring + Checkliste) – hier wäre nur doppelter Text.
     case 'queued':
-      return t('queue.statusQueued')
-    case 'downloading': {
-      const parts: string[] = []
-      if (job.bundleStage) {
-        parts.push(
-          t('queue.part', {
-            index: job.bundleStage.partIndex,
-            count: job.bundleStage.partCount,
-            part: t(`bundle.part.${job.bundleStage.part}`)
-          })
-        )
-      }
-      if (job.progress > 0) parts.push(`${Math.round(job.progress)} %`)
-      if (job.speed) parts.push(job.speed)
-      if (job.eta) parts.push(t('queue.eta', { time: job.eta }))
-      return parts.length > 0 ? parts.join(' · ') : t('queue.statusStarting')
-    }
+    case 'downloading':
     case 'processing':
-      if (job.bundleStage?.part === 'zip') {
-        return t('queue.zipping', { progress: Math.round(job.progress) })
-      }
-      return t('queue.statusProcessing')
+      return ''
     case 'done':
       return t('queue.statusDone')
     case 'error':
@@ -81,7 +65,7 @@ interface JobRowProps {
 export function JobRow ({ job, onCancel, onRetry, onRemove, onShow }: JobRowProps): ReactNode {
   const { t } = useI18n()
   const active = job.status === 'downloading' || job.status === 'processing'
-  const indeterminate = job.status === 'processing' && job.bundleStage?.part !== 'zip'
+  const status = statusText(job, t)
 
   return (
     <div className={`job job--${job.status}`}>
@@ -108,18 +92,13 @@ export function JobRow ({ job, onCancel, onRetry, onRemove, onShow }: JobRowProp
         </div>
         <span className="job-detail">{detailText(job, t)}</span>
 
-        {(active || job.status === 'done') && (
-          <div className={`bar${indeterminate ? ' bar--indeterminate' : ''}`}>
-            <i
-              className="bar-fill"
-              style={{ width: `${indeterminate ? 100 : job.progress}%` }}
-            />
-          </div>
-        )}
+        <JobProgress job={job} />
 
-        <span className={`job-status job-status--${job.status}`}>
-          {statusText(job, t)}
-        </span>
+        {status && (
+          <span className={`job-status job-status--${job.status}`}>
+            {status}
+          </span>
+        )}
       </div>
 
       <div className="job-actions">

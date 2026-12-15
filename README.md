@@ -65,7 +65,7 @@ Grab the latest build for your system from the
 | **Video only** | MP4 (H.264 preferred) or WebM – no audio track |
 | **Audio only** | MP3 (128–320 kbps selectable), M4A, WAV or FLAC |
 | **Video + Audio** | **MKV** with separate video/audio streams (no re-encoding) or MP4 (H.264/AAC) |
-| **Download everything** | Video, audio, video+audio, subtitles (DE/EN) and thumbnail in one step |
+| **Download everything** | Video, audio, video+audio, subtitles (DE/EN) and thumbnail – fetched **once**, the video and audio files are then derived locally |
 
 In the combined mode the audio stays its own stream inside the container, so you can edit it
 independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …).
@@ -84,9 +84,18 @@ independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …
   **SponsorBlock** (mark or cut out sponsor segments, category by category),
   a **clip** (start/end time – only that part is downloaded), embedded subtitles,
   one file per chapter and info-JSON/description sidecars.
-- **Network & experts:** speed limit (`--limit-rate`), parallel fragments, a proxy
-  and arbitrary extra `yt-dlp` arguments. These options are shared with the web
-  version, so its copyable command stays identical to a real download.
+- **Network & experts:** speed limit (`--limit-rate`), parallel fragments (8 by
+  default, 1–16), a proxy and arbitrary extra `yt-dlp` arguments. These options
+  are shared with the web version, so its copyable command stays identical to a
+  real download.
+- **Download progress:** each active job shows a ring with the overall
+  percentage, bytes done/total, speed, remaining time and fragment count – plus
+  a checklist of exactly what is still missing (video+audio, subtitles,
+  thumbnail, video file, audio file, ZIP), with ✓ / ● / ○ per step.
+- **Faster downloads:** eight parallel fragments by default, and “Download
+  everything” loads the video+audio stream only **once** – the video and audio
+  files are derived locally with FFmpeg (stream copy / conversion) instead of
+  being downloaded a second and third time, which roughly halves the transfer.
 - **Parallel downloads:** 1–3 at a time, the rest wait in the queue.
 - **History:** finished downloads survive restarts.
 - **Done notification** with click-to-folder.
@@ -225,17 +234,21 @@ installation opens the release page.
 
 - **Electron + React + TypeScript**, built with electron-vite.
 - `src/main` – main process: download manager (`manager.ts`), yt-dlp wrapper (`ytdlp.ts`),
-  FFmpeg converter (`converter.ts`), tool discovery/repair (`binaries.ts`), platform
-  mapping and tool sources (`platform.ts`), child-process helpers (`proc.ts`),
-  dependency-free ZIP reader (`unzip.ts`), updater (`updater.ts`), settings/history
-  stores, Return-YouTube-Dislike client (`ryd.ts`).
-- `src/renderer` – React UI (queue, converter, settings, i18n).
+  FFmpeg converter (`converter.ts`), FFmpeg helpers that derive the “download
+  everything” files from a single download (`ffmpeg.ts`), tool discovery/repair
+  (`binaries.ts`), platform mapping and tool sources (`platform.ts`),
+  child-process helpers (`proc.ts`), dependency-free ZIP reader (`unzip.ts`),
+  updater (`updater.ts`), settings/history stores, Return-YouTube-Dislike client
+  (`ryd.ts`).
+- `src/renderer` – React UI (queue with the progress graphic, converter, settings, i18n).
 - `src/renderer/src/api` – API adapter: `electron.ts` wraps the preload/IPC bridge,
   `web.ts` implements the same interface in the browser (oEmbed metadata,
   `localStorage` settings); `index.ts` picks one at runtime, so the UI code is
   identical in both apps.
 - `src/shared` – shared types, the German/English translation table, the yt-dlp
-  format selector and the command builder used by the web version.
+  format selector, the download-option defaults/validation and the option
+  builder (`args.ts`) that keeps desktop downloads and the web command
+  identical (`npm run check:args` asserts this with 62 checks).
 - `scripts` – binary fetcher (per platform), icon generator (ICO/PNG/ICNS),
   release builder and feed assembler.
 - `vite.web.config.mts` – standalone web build (`npm run build:web`) that the

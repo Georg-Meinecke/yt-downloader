@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] – 2026-12-15
+
+### Added
+
+- **Download progress graphic.** Every active job in the queue now shows a ring
+  with the overall percentage plus the bytes done/total, speed, remaining time
+  and the fragment count (`Fragment 12/58`). Underneath sits a checklist of
+  exactly what is still missing – video+audio, subtitles, thumbnail, video file,
+  audio file and ZIP – marked ✓ (done), ● (running), ○ (open) or – (skipped),
+  together with a “N left” summary. Speed and ETA are smoothed so the numbers
+  no longer jump around.
+- The web version’s copyable command reflects the new fragment default
+  (`--concurrent-fragments 8`) through the shared option builder.
+
+### Changed
+
+- **“Download everything” now downloads only once.** It used to start three
+  `yt-dlp` runs (video, audio, video+audio) and therefore transferred the video
+  and the audio track twice. The video+audio stream is now fetched a single time
+  and the video and audio files are derived locally with FFmpeg – stream copy
+  for the video (no re-encoding), conversion for the audio with the configured
+  bitrate and embedded cover art. That is roughly half the network traffic and
+  about twice as fast. Subtitles and thumbnail come from the same run, so there
+  is only one metadata fetch instead of three.
+  If a file cannot be derived (missing stream, FFmpeg error) that part is
+  downloaded separately as before, and an incompatible video container (e.g.
+  H.264 with a WebM preference) falls back to Matroska instead of re-encoding.
+  `--split-chapters` keeps the previous three-part path for now, because it
+  produces one output file per chapter. With *SponsorBlock → remove* the
+  sponsor segments are now also cut out of the derived audio file.
+- **Parallel fragments default: 1 → 8** (`--concurrent-fragments 8`, adjustable
+  1–16). Existing installations that still carry the old default are migrated
+  once (`settingsRev`); a value you picked yourself stays as it is.
+- Progress is tracked per completed stream: `yt-dlp` downloads video and audio
+  one after another and restarts its byte counter for each, so the percentage
+  now keeps moving while the second stream downloads instead of stalling at the
+  end of the first one.
+- `npm run check:args` grew to 62 assertions (fragment default and migration
+  included).
+
 ## [1.8.0] – 2026-12-15
 
 ### Added

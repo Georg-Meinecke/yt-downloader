@@ -10,10 +10,21 @@ import type {
   BundlePartId,
   DownloadRequest,
   Job,
-  Settings
+  JobStep,
+  JobStepId,
+  JobStepStatus,
+  Mode,
+  Settings,
+  SubtitleSetting,
+  ThumbnailFormat
 } from '../shared/types'
 import { translate } from '../shared/i18n'
 import { buildDownloadArgs, mapError, type MappedError } from './ytdlp'
+import {
+  extractAudio,
+  extractVideo,
+  type FfmpegRunOptions
+} from './ffmpeg'
 import { createZip, ZipCanceledError } from './zip'
 import { killTree, spawnTool } from './proc'
 
@@ -55,6 +66,166 @@ function formatEta (seconds: number): string | undefined {
   const s = total % 60
   const pad = (n: number): string => String(n).padStart(2, '0')
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
+}
+
+/* ---------------- Fortschritt: Phasen, Schritte, Glättung ---------------- */
+
+/** Bereich einer Phase auf der Gesamtskala 0–100. */
+interface StageRange {
+  from: number
+  to: number
+}
+
+/**
+ * Gewichtung der Phasen.
+ *
+ * Der Ring zeigt den **Gesamt**fortschritt: Der Netzwerk-Download ist der
+ * größte Block, die lokale Ableitung und das ZIP-Packen die Restzeit. So sieht
+ * man auf einen Blick, wie viel wirklich fertig ist – und die Checkliste sagt,
+ * was genau noch fehlt.
+ */
+const RANGES = {
+  normalDownload: { from: 0, to: 95 },
+  normalProcess: { from: 95, to: 98 },
+  normalZip: { from: 98, to: 100 },
+  bundleDownload: { from: 0, to: 85 },
+  bundleVideo: { from: 85, to: 90 },
+  bundleAudio: { from: 90, to: 98 },
+  bundleZip: { from: 98, to: 100 },
+  /** Alter 3-Teile-Weg (nur noch bei `--split-chapters`). */
+  legacyBundle: { from: 0, to: 95 },
+  legacyBundleZip: { from: 95, to: 100 }
+} as const
+
+function mapRange (range: StageRange, fraction: number): number {
+  const clamped = Math.min(1, Math.max(0, fraction))
+  return range.from + (range.to - range.from) * clamped
+}
+
+/** Geschwindigkeit/Restzeit geglättet, damit die Anzeige nicht springt. */
+function smooth (previous: number | undefined, next: number, alpha = 0.45): number {
+  if (previous === undefined || !Number.isFinite(previous)) return next
+  return previous * (1 - alpha) + next * alpha
+}
+
+function setStep (job: Job, id: JobStepId, status: JobStepStatus): void {
+  const step = job.steps?.find((item) => item.id === id)
+  // Einmal als „übersprungen“ markiert (z. B. Untertitel-Fehler) bleibt es so.
+  if (step && step.status !== 'skipped') step.status = status
+}
+
+/**
+ * Netzwerk-Rohwerte zurücksetzen, sobald ein lokaler Schritt beginnt.
+ * Die Zeile „14 MB von 29 MB“ wäre sonst nach dem Download stehen geblieben.
+ */
+function clearTelemetry (job: Job): void {
+  job.speed = undefined
+  job.eta = undefined
+  job.speedBps = undefined
+  job.etaSeconds = undefined
+  job.bytesDone = undefined
+  job.bytesTotal = undefined
+  job.bytesBase = undefined
+  job.fragmentIndex = undefined
+  job.fragmentCount = undefined
+}
+
+/** Erzeugt die Schritt-Checkliste für einen neuen Auftrag. */
+function initialSteps (req: DownloadRequest): JobStep[] {
+  if (req.bundle) {
+    // Neuer Weg: einmal laden, dann lokal Video und Audio ableiten.
+    const steps: JobStep[] = [
+      { id: 'both', status: 'pending' },
+      { id: 'subs', status: 'pending' },
+      { id: 'thumb', status: 'pending' },
+      { id: 'video', status: 'pending' },
+      { id: 'audio', status: 'pending' }
+    ]
+    if (req.bundle.zip) steps.push({ id: 'zip', status: 'pending' })
+    return steps
+  }
+  const steps: JobStep[] = [
+    { id: 'download', status: 'pending' },
+    { id: 'process', status: 'pending' }
+  ]
+  if (req.zip) steps.push({ id: 'zip', status: 'pending' })
+  return steps
+}
+
+/** Checkliste für den alten 3-Teile-Weg (Kapitelsplitting). */
+function legacyBundleSteps (req: DownloadRequest): JobStep[] {
+  const steps: JobStep[] = [
+    { id: 'video', status: 'pending' },
+    { id: 'subs', status: 'pending' },
+    { id: 'thumb', status: 'pending' },
+    { id: 'audio', status: 'pending' },
+    { id: 'both', status: 'pending' }
+  ]
+  if (req.bundle?.zip) steps.push({ id: 'zip', status: 'pending' })
+  return steps
+}
+
+/** Namenssuffix der Hauptdatei eines Alles-Downloads. */
+const BUNDLE_MAIN_SUFFIX = ' - Video+Audio'
+
+/** Stammname einer Bundle-Hauptdatei (ohne Suffix und ohne Endung). */
+function bundleStem (mainFile: string): string {
+  const name = path.basename(mainFile).replace(/\.[^./\\]+$/, '')
+  return name.endsWith(BUNDLE_MAIN_SUFFIX)
+    ? name.slice(0, -BUNDLE_MAIN_SUFFIX.length)
+    : name
+}
+
+/** Dateien, die yt-dlp als Nebenprodukt ablegt (keine Nutzdatei). */
+const SIDECAR_RE =
+  /\.(srt|vtt|ttml|ass|lrc|jwplayer|json3|json|description|txt|jpe?g|png|webp|gif|part|ytdl)$/i
+
+/** Nur echte Nutzdateien (Video/Audio/Archiv) zählen als „etwas entstanden“. */
+function isMediaFile (file: string): boolean {
+  return !SIDECAR_RE.test(file)
+}
+
+/**
+ * Nebenprodukte, die yt-dlp zusätzlich zum eigentlichen Medium lädt
+ * (Untertitel, Thumbnail, Info-JSON, Description). Sie sind klein und dürfen
+ * den Fortschritt des Videos nicht auf 100 % schieben.
+ */
+const PROGRESS_SIDECAR_RE =
+  /\.(srt|vtt|ttml|ass|lrc|jwplayer|json3|json|description|txt|jpe?g|png|webp|gif)$/i
+
+/** Sucht die von yt-dlp geschriebene Cover-Datei neben der Hauptdatei. */
+function findSidecar (
+  dir: string,
+  mainFile: string,
+  extensions: string[]
+): string | undefined {
+  const base = path.basename(mainFile).replace(/\.[^./\\]+$/, '')
+  for (const extension of extensions) {
+    const candidate = path.join(dir, `${base}.${extension}`)
+    if (fs.existsSync(candidate)) return candidate
+  }
+  return undefined
+}
+
+/** Ein Teilschritt eines Alles-Downloads. */
+interface BundlePartOptions {
+  mode: Mode
+  /** Suffix für den Dateinamen (`Video`, `Audio`, `Video+Audio`). */
+  label: string
+  /** Fortschrittsbereich dieses Teils auf der Gesamtskala. */
+  range?: StageRange
+  partIndex: number
+  partCount: number
+  subtitles: SubtitleSetting
+  saveThumbnail: boolean
+  embedThumbnail: boolean
+  thumbnailFormat: ThumbnailFormat
+}
+
+interface BundlePartOutcome {
+  result: PartResult
+  /** true, wenn der Lauf wegen Untertitelfehlern ohne Untertitel wiederholt wurde. */
+  retriedWithoutSubs: boolean
 }
 
 function notifyDone (job: Job, settings: Settings): void {
@@ -183,6 +354,7 @@ export class DownloadManager extends EventEmitter {
       request: req,
       status: 'queued',
       progress: 0,
+      steps: initialSteps(req),
       createdAt: Date.now()
     }
     this.jobs.push(job)
@@ -237,10 +409,24 @@ export class DownloadManager extends EventEmitter {
     job.filePath = undefined
     job.speed = undefined
     job.eta = undefined
+    job.speedBps = undefined
+    job.etaSeconds = undefined
+    job.bytesDone = undefined
+    job.bytesTotal = undefined
+    job.bytesBase = undefined
+    job.fragmentIndex = undefined
+    job.fragmentCount = undefined
+    job.startedAt = undefined
     job.finishedAt = undefined
-    job.bundleStage = undefined
+    job.steps = this.stepsFor(job.request)
     this.emitUpdate(true)
     this.pump()
+  }
+
+  /** Schritt-Checkliste passend zum eingeschlagenen Weg (neu vs. Kapitelsplitting). */
+  private stepsFor (req: DownloadRequest): JobStep[] {
+    if (req.bundle && this.getSettings().splitChapters) return legacyBundleSteps(req)
+    return initialSteps(req)
   }
 
   remove (id: string): void {
@@ -259,8 +445,7 @@ export class DownloadManager extends EventEmitter {
   private snapshot (): Job[] {
     return this.jobs.map((job) => ({
       ...job,
-      request: { ...job.request },
-      bundleStage: job.bundleStage ? { ...job.bundleStage } : undefined
+      request: { ...job.request }
     }))
   }
 
@@ -320,7 +505,17 @@ export class DownloadManager extends EventEmitter {
     job.filePath = undefined
     job.speed = undefined
     job.eta = undefined
+    job.speedBps = undefined
+    job.etaSeconds = undefined
+    job.bytesDone = undefined
+    job.bytesTotal = undefined
+    job.bytesBase = undefined
+    job.fragmentIndex = undefined
+    job.fragmentCount = undefined
+    job.startedAt = Date.now()
     job.finishedAt = undefined
+    job.steps = this.stepsFor(job.request)
+    setStep(job, 'download', 'active')
 
     const markerFile = markerPath(job.id)
     removeMarker(markerFile)
@@ -395,6 +590,8 @@ export class DownloadManager extends EventEmitter {
       job.finishedAt = Date.now()
       job.speed = undefined
       job.eta = undefined
+      job.speedBps = undefined
+      job.etaSeconds = undefined
 
       // Marker hat Vorrang: yt-dlp stript Nicht-ASCII auf der Konsole.
       const markedPath = readMarker(markerFile)
@@ -410,10 +607,16 @@ export class DownloadManager extends EventEmitter {
 
       if (code === 0) {
         this.subtitleRetried.delete(job.id)
+        // Wurde die Nachbearbeitung nie angekündigt, gab es keine – dann als
+        // „übersprungen“ markieren, sonst als erledigt (ein bereits erledigter
+        // Schritt darf nicht zurückfallen).
+        const processStep = job.steps?.find((step) => step.id === 'process')
+        if (processStep?.status === 'active') setStep(job, 'process', 'done')
+        else if (processStep?.status === 'pending') setStep(job, 'process', 'skipped')
         if (job.request.zip && job.filePath) {
           // Alle Dateien dieses Auftrags in eine ZIP packen.
           job.status = 'processing'
-          job.bundleStage = { partIndex: 1, partCount: 1, part: 'zip' }
+          setStep(job, 'zip', 'active')
           this.emitUpdate(true)
           void this.packJobFiles(job, settings).finally(() => {
             if (!job.request.bundle) this.canceledIds.delete(job.id)
@@ -423,6 +626,10 @@ export class DownloadManager extends EventEmitter {
         }
         job.status = 'done'
         job.progress = 100
+        job.speed = undefined
+        job.eta = undefined
+        job.speedBps = undefined
+        job.etaSeconds = undefined
         if (!job.request.bundle) this.canceledIds.delete(job.id)
         notifyDone(job, this.getSettings())
         this.onFinished?.({ ...job, request: { ...job.request } })
@@ -463,7 +670,6 @@ export class DownloadManager extends EventEmitter {
     const filePath = job.filePath
     const finishJob = (status: 'done' | 'canceled' | 'error'): void => {
       job.status = status
-      job.bundleStage = undefined
       job.finishedAt = Date.now()
       this.emitUpdate(true)
       if (status === 'done') {
@@ -499,16 +705,18 @@ export class DownloadManager extends EventEmitter {
       }
 
       const zipPath = uniqueZipPath(dir, base)
-      job.progress = 0
+      job.progress = RANGES.normalZip.from
       await createZip(
         zipPath,
         entries,
         (progress) => {
-          job.progress =
-            progress.bytesTotal > 0
-              ? Math.min(99.5, (progress.bytesDone / progress.bytesTotal) * 100)
-              : 0
-          this.emitUpdate()
+          if (progress.bytesTotal > 0) {
+            job.progress = mapRange(
+              RANGES.normalZip,
+              progress.bytesDone / progress.bytesTotal
+            )
+            this.emitUpdate()
+          }
         },
         () => this.canceledIds.has(job.id)
       )
@@ -523,6 +731,7 @@ export class DownloadManager extends EventEmitter {
       }
       job.filePath = zipPath
       job.progress = 100
+      setStep(job, 'zip', 'done')
       finishJob('done')
     } catch (err) {
       if (err instanceof ZipCanceledError || this.canceledIds.has(job.id)) {
@@ -539,121 +748,171 @@ export class DownloadManager extends EventEmitter {
     }
   }
 
+  /**
+   * „Alles herunterladen“.
+   *
+   * **Ein** Netzwerk-Download (Video + Audio) – die übrigen Dateien entstehen
+   * lokal: Videospur per Stream-Copy, Audiodatei per FFmpeg-Konvertierung.
+   * Bis 1.8.0 liefen hier drei yt-dlp-Läufe und luden Video- und Audiospur
+   * doppelt; rund die Hälfte der Netzlast war überflüssig.
+   *
+   * Ausnahme `splitChapters`: dort entstehen pro Kapitel eigene Dateien,
+   * deshalb läuft vorerst `startBundleLegacy`.
+   */
   private async startBundle (job: Job): Promise<void> {
     const settings = this.getSettings()
     const bins = this.getBin()
     const bundle = job.request.bundle
     if (!bundle) return
 
+    if (settings.splitChapters) {
+      await this.startBundleLegacy(job)
+      return
+    }
+
     const tempDir = bundle.zip
       ? path.join(os.tmpdir(), 'yt-downloader', `bundle-${job.id}`)
       : null
     const workDir = tempDir ?? settings.outDir
 
-    try {
-      fs.mkdirSync(workDir, { recursive: true })
-    } catch {
-      job.status = 'error'
-      job.errorKey = 'error.folderCreate'
-      job.errorVars = { path: workDir }
-      job.error = translate(settings.language, 'error.folderCreate', { path: workDir })
-      job.finishedAt = Date.now()
-      this.emitUpdate(true)
-      this.pump()
-      return
-    }
-
+    if (!this.prepareBundle(job, settings, workDir, initialSteps(job.request))) return
     if (tempDir) this.bundleDirs.set(job.id, tempDir)
-    this.running.add(job.id)
 
-    job.status = 'downloading'
-    job.progress = 0
-    job.error = undefined
-    job.errorKey = undefined
-    job.errorDetail = undefined
-    job.errorVars = undefined
-    job.filePath = undefined
-    job.speed = undefined
-    job.eta = undefined
-    job.finishedAt = undefined
-    job.bundleStage = { partIndex: 0, partCount: BUNDLE_PARTS.length, part: 'video' }
+    const total = Math.max(job.steps?.length ?? 1, 1)
 
-    const files: string[] = []
+    setStep(job, 'both', 'active')
+    this.emitUpdate(true)
 
     try {
-      for (let index = 0; index < BUNDLE_PARTS.length; index += 1) {
-        if (this.canceledIds.has(job.id)) throw new BundleCanceledError()
-        const part = BUNDLE_PARTS[index]
-        job.bundleStage = {
-          partIndex: index + 1,
-          partCount: BUNDLE_PARTS.length,
-          part
-        }
+      // ---- 1) Ein Netzwerk-Download: Video + Audio, Untertitel, Thumbnail ----
+      const main = await this.downloadBundlePart(job, settings, bins, workDir, {
+        mode: 'both',
+        label: partLabel('both'),
+        range: RANGES.bundleDownload,
+        partIndex: 1,
+        partCount: total,
+        subtitles: 'both',
+        saveThumbnail: true,
+        embedThumbnail: false,
+        thumbnailFormat: bundle.thumbnailFormat
+      })
+      if (main.result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
 
-        const partSettings: Settings = {
-          ...settings,
-          filenameTemplate: withSuffix(settings.filenameTemplate, partLabel(part)),
-          subtitles: part === 'video' ? 'both' : 'none'
-        }
-        const partRequest: DownloadRequest = {
-          ...job.request,
-          mode: part,
-          saveThumbnail: part === 'video',
-          thumbnailFormat: bundle.thumbnailFormat,
-          embedThumbnail:
-            part === 'audio' &&
-            settings.embedThumbnail &&
-            (job.request.audioFormat === 'mp3' || job.request.audioFormat === 'm4a')
-        }
-
-        const partMarker = markerPath(`${job.id}-${index}`)
-        removeMarker(partMarker)
-        const args = buildDownloadArgs(partRequest, workDir, bins, partSettings, partMarker)
-        const before = new Set(listFiles(workDir))
-        let result = await this.runPart(job, args, index, BUNDLE_PARTS.length, partMarker)
-        if (result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
-
-        // Untertitel können z. B. mit HTTP 429 scheitern – yt-dlp bricht dann
-        // ab, bevor das Video geladen wird. Ein zweiter Lauf ohne Untertitel
-        // rettet den Download.
-        if (result.code !== 0 && SUBTITLE_ERROR.test(result.errorLog)) {
-          removeMarker(partMarker)
-          const retryArgs = buildDownloadArgs(
-            partRequest,
-            workDir,
-            bins,
-            { ...partSettings, subtitles: 'none' },
-            partMarker
-          )
-          result = await this.runPart(job, retryArgs, index, BUNDLE_PARTS.length, partMarker)
-          if (result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
-        }
-
-        if (result.code !== 0) {
-          // Falls doch noch eine Nutzdatei entstanden ist, fortfahren.
-          const produced = listFiles(workDir).filter(
-            (file) =>
-              !before.has(file) &&
-              !/\.(srt|vtt|ttml|ass|lrc|jwplayer|json3)$/i.test(file)
-          )
-          if (produced.length === 0) {
-            throw new BundlePartError(
-              mapError(result.errorLog, result.code, settings.cookiesBrowser),
-              result.errorLog
-            )
-          }
-        }
-        if (result.filePath) files.push(result.filePath)
+      const mainPath = main.result.filePath
+      if (!mainPath || !fs.existsSync(mainPath)) {
+        throw new BundlePartError(
+          { key: 'error.downloadFailed', vars: { code: main.result.code, detail: '' } },
+          main.result.errorLog
+        )
       }
 
+      setStep(job, 'both', 'done')
+      setStep(job, 'subs', main.retriedWithoutSubs ? 'skipped' : 'done')
+      setStep(
+        job,
+        'thumb',
+        findSidecar(workDir, mainPath, [bundle.thumbnailFormat, 'jpg', 'png', 'webp'])
+          ? 'done'
+          : 'skipped'
+      )
+
+      // ---- 2) Videospur ableiten (Stream-Copy, keine Neukodierung) ----
+      setStep(job, 'video', 'active')
+      job.status = 'processing'
+      job.progress = Math.max(job.progress, RANGES.bundleVideo.from)
+      clearTelemetry(job)
+      this.emitUpdate(true)
+
+      let videoPath: string | undefined
+      try {
+        videoPath = await extractVideo({
+          ffmpeg: bins.ffmpeg,
+          ffprobe: bins.ffprobe,
+          input: mainPath,
+          outputDir: path.dirname(mainPath),
+          stem: bundleStem(mainPath),
+          wanted: job.request.videoContainer,
+          keepSubtitles: settings.embedSubs,
+          opts: this.ffmpegOptions(job, (percent) => {
+            job.progress = mapRange(RANGES.bundleVideo, percent / 100)
+            this.emitUpdate()
+          })
+        })
+      } catch (err) {
+        if (this.canceledIds.has(job.id)) throw new BundleCanceledError()
+        // Ableitung unmöglich (z. B. fehlende Spur) → Videospur separat laden.
+        console.warn('Videospur konnte nicht abgeleitet werden – lade sie separat:', err)
+        const fallback = await this.downloadBundlePart(job, settings, bins, workDir, {
+          mode: 'video',
+          label: partLabel('video'),
+          range: RANGES.bundleVideo,
+          partIndex: 2,
+          partCount: total,
+          subtitles: 'none',
+          saveThumbnail: false,
+          embedThumbnail: false,
+          thumbnailFormat: bundle.thumbnailFormat
+        })
+        if (fallback.result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
+        videoPath = fallback.result.filePath
+      }
+      this.active.delete(job.id)
+      setStep(job, 'video', videoPath ? 'done' : 'skipped')
+
+      // ---- 3) Audiodatei ableiten ----
+      setStep(job, 'audio', 'active')
+      job.progress = Math.max(job.progress, RANGES.bundleAudio.from)
+      this.emitUpdate(true)
+
+      const wantCover =
+        settings.embedThumbnail &&
+        (job.request.audioFormat === 'mp3' || job.request.audioFormat === 'm4a')
+      const cover = wantCover
+        ? findSidecar(workDir, mainPath, [bundle.thumbnailFormat, 'jpg', 'png', 'webp'])
+        : undefined
+
+      let audioPath: string | undefined
+      try {
+        audioPath = await extractAudio({
+          ffmpeg: bins.ffmpeg,
+          ffprobe: bins.ffprobe,
+          input: mainPath,
+          outputDir: path.dirname(mainPath),
+          stem: bundleStem(mainPath),
+          format: job.request.audioFormat,
+          bitrate: settings.audioBitrate,
+          cover,
+          opts: this.ffmpegOptions(job, (percent) => {
+            job.progress = mapRange(RANGES.bundleAudio, percent / 100)
+            this.emitUpdate()
+          })
+        })
+      } catch (err) {
+        if (this.canceledIds.has(job.id)) throw new BundleCanceledError()
+        // Ableitung unmöglich → Audiodatei separat laden (altes Verhalten).
+        console.warn('Audiodatei konnte nicht abgeleitet werden – lade sie separat:', err)
+        const fallback = await this.downloadBundlePart(job, settings, bins, workDir, {
+          mode: 'audio',
+          label: partLabel('audio'),
+          range: RANGES.bundleAudio,
+          partIndex: 3,
+          partCount: total,
+          subtitles: 'none',
+          saveThumbnail: false,
+          embedThumbnail: wantCover,
+          thumbnailFormat: bundle.thumbnailFormat
+        })
+        if (fallback.result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
+        audioPath = fallback.result.filePath
+      }
+      this.active.delete(job.id)
+      setStep(job, 'audio', audioPath ? 'done' : 'skipped')
+
+      // ---- 4) ZIP (optional) ----
       if (bundle.zip && tempDir) {
         job.status = 'processing'
-        job.progress = 0
-        job.bundleStage = {
-          partIndex: BUNDLE_PARTS.length,
-          partCount: BUNDLE_PARTS.length,
-          part: 'zip'
-        }
+        job.progress = RANGES.bundleZip.from
+        setStep(job, 'zip', 'active')
         this.emitUpdate(true)
 
         const collected = listFiles(tempDir)
@@ -669,57 +928,36 @@ export class DownloadManager extends EventEmitter {
           zipPath,
           entries,
           (progress) => {
-            job.progress =
-              progress.bytesTotal > 0
-                ? Math.min(99.5, (progress.bytesDone / progress.bytesTotal) * 100)
-                : 0
-            this.emitUpdate()
+            if (progress.bytesTotal > 0) {
+              job.progress = mapRange(
+                RANGES.bundleZip,
+                progress.bytesDone / progress.bytesTotal
+              )
+              this.emitUpdate()
+            }
           },
           () => this.canceledIds.has(job.id)
         )
         fs.rmSync(tempDir, { recursive: true, force: true })
         this.bundleDirs.delete(job.id)
         job.filePath = zipPath
+        setStep(job, 'zip', 'done')
       } else {
-        job.filePath = files[0] ?? settings.outDir
+        // „Im Ordner zeigen“ öffnet die Hauptdatei (Video + Audio).
+        job.filePath = mainPath
       }
 
       job.status = 'done'
       job.progress = 100
       job.speed = undefined
       job.eta = undefined
-      job.bundleStage = undefined
+      job.speedBps = undefined
+      job.etaSeconds = undefined
       job.finishedAt = Date.now()
       notifyDone(job, this.getSettings())
       this.onFinished?.({ ...job, request: { ...job.request } })
     } catch (err) {
-      job.speed = undefined
-      job.eta = undefined
-      job.finishedAt = Date.now()
-
-      if (
-        err instanceof BundleCanceledError ||
-        err instanceof ZipCanceledError ||
-        this.canceledIds.has(job.id)
-      ) {
-        job.status = 'canceled'
-        this.cleanupBundleDir(job.id)
-      } else if (err instanceof BundlePartError) {
-        job.status = 'error'
-        job.errorKey = err.mapped.key
-        job.errorVars = err.mapped.vars
-        job.error = translate(settings.language, err.mapped.key, err.mapped.vars)
-        job.errorDetail = err.detail.slice(-4000)
-        this.cleanupBundleDir(job.id)
-      } else {
-        const detail = err instanceof Error ? err.message : String(err)
-        job.status = 'error'
-        job.errorKey = 'error.zipFailed'
-        job.errorVars = { detail }
-        job.error = translate(settings.language, 'error.zipFailed', { detail })
-        job.errorDetail = detail
-        this.cleanupBundleDir(job.id)
-      }
+      this.failBundle(job, settings, err)
     } finally {
       this.canceledIds.delete(job.id)
       this.active.delete(job.id)
@@ -729,12 +967,314 @@ export class DownloadManager extends EventEmitter {
     }
   }
 
+  /**
+   * Alter 3-Teile-Weg (Video, Audio, Video+Audio) – nur noch bei
+   * `--split-chapters`, weil dort pro Kapitel eigene Ausgaben entstehen.
+   */
+  private async startBundleLegacy (job: Job): Promise<void> {
+    const settings = this.getSettings()
+    const bins = this.getBin()
+    const bundle = job.request.bundle
+    if (!bundle) return
+
+    const tempDir = bundle.zip
+      ? path.join(os.tmpdir(), 'yt-downloader', `bundle-${job.id}`)
+      : null
+    const workDir = tempDir ?? settings.outDir
+
+    if (!this.prepareBundle(job, settings, workDir, legacyBundleSteps(job.request))) return
+    if (tempDir) this.bundleDirs.set(job.id, tempDir)
+
+    const total = BUNDLE_PARTS.length
+    const files: string[] = []
+
+    try {
+      for (let index = 0; index < BUNDLE_PARTS.length; index += 1) {
+        if (this.canceledIds.has(job.id)) throw new BundleCanceledError()
+        const part = BUNDLE_PARTS[index]
+        setStep(job, part, 'active')
+
+        const outcome = await this.downloadBundlePart(job, settings, bins, workDir, {
+          mode: part,
+          label: partLabel(part),
+          partIndex: index,
+          partCount: total,
+          subtitles: part === 'video' ? 'both' : 'none',
+          saveThumbnail: part === 'video',
+          thumbnailFormat: bundle.thumbnailFormat,
+          embedThumbnail:
+            part === 'audio' &&
+            settings.embedThumbnail &&
+            (job.request.audioFormat === 'mp3' || job.request.audioFormat === 'm4a')
+        })
+        if (outcome.result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
+
+        setStep(job, part, 'done')
+        if (part === 'video') {
+          setStep(job, 'subs', outcome.retriedWithoutSubs ? 'skipped' : 'done')
+          setStep(
+            job,
+            'thumb',
+            findSidecar(workDir, outcome.result.filePath ?? '', [
+              bundle.thumbnailFormat,
+              'jpg',
+              'png',
+              'webp'
+            ])
+              ? 'done'
+              : 'skipped'
+          )
+        }
+        if (outcome.result.filePath) files.push(outcome.result.filePath)
+      }
+
+      if (bundle.zip && tempDir) {
+        job.status = 'processing'
+        job.progress = RANGES.legacyBundleZip.from
+        setStep(job, 'zip', 'active')
+        this.emitUpdate(true)
+
+        const collected = listFiles(tempDir)
+        if (collected.length === 0) {
+          throw new Error('Keine Dateien für das ZIP gefunden.')
+        }
+        const zipPath = uniqueZipPath(settings.outDir, job.request.title, job.request.videoId)
+        const entries = collected.map((file) => ({
+          path: file,
+          name: path.relative(tempDir, file)
+        }))
+        await createZip(
+          zipPath,
+          entries,
+          (progress) => {
+            if (progress.bytesTotal > 0) {
+              job.progress = mapRange(
+                RANGES.legacyBundleZip,
+                progress.bytesDone / progress.bytesTotal
+              )
+              this.emitUpdate()
+            }
+          },
+          () => this.canceledIds.has(job.id)
+        )
+        fs.rmSync(tempDir, { recursive: true, force: true })
+        this.bundleDirs.delete(job.id)
+        job.filePath = zipPath
+        setStep(job, 'zip', 'done')
+      } else {
+        job.filePath = files[0] ?? settings.outDir
+      }
+
+      job.status = 'done'
+      job.progress = 100
+      job.speed = undefined
+      job.eta = undefined
+      job.speedBps = undefined
+      job.etaSeconds = undefined
+      job.finishedAt = Date.now()
+      notifyDone(job, this.getSettings())
+      this.onFinished?.({ ...job, request: { ...job.request } })
+    } catch (err) {
+      this.failBundle(job, settings, err)
+    } finally {
+      this.canceledIds.delete(job.id)
+      this.active.delete(job.id)
+      this.running.delete(job.id)
+      this.emitUpdate(true)
+      this.pump()
+    }
+  }
+
+  /** Zielordner anlegen und den Job in den Startzustand versetzen. */
+  private prepareBundle (
+    job: Job,
+    settings: Settings,
+    workDir: string,
+    steps: JobStep[]
+  ): boolean {
+    try {
+      fs.mkdirSync(workDir, { recursive: true })
+    } catch {
+      job.status = 'error'
+      job.errorKey = 'error.folderCreate'
+      job.errorVars = { path: workDir }
+      job.error = translate(settings.language, 'error.folderCreate', { path: workDir })
+      job.finishedAt = Date.now()
+      this.emitUpdate(true)
+      this.pump()
+      return false
+    }
+
+    this.running.add(job.id)
+    job.status = 'downloading'
+    job.progress = 0
+    job.error = undefined
+    job.errorKey = undefined
+    job.errorDetail = undefined
+    job.errorVars = undefined
+    job.filePath = undefined
+    job.speed = undefined
+    job.eta = undefined
+    job.speedBps = undefined
+    job.etaSeconds = undefined
+    job.bytesDone = undefined
+    job.bytesTotal = undefined
+    job.bytesBase = undefined
+    job.fragmentIndex = undefined
+    job.fragmentCount = undefined
+    job.startedAt = Date.now()
+    job.finishedAt = undefined
+    job.steps = steps
+    return true
+  }
+
+  /** Optionen für einen lokalen FFmpeg-Schritt inklusive Abbruch und Fortschritt. */
+  private ffmpegOptions (
+    job: Job,
+    onProgress?: (percent: number) => void
+  ): FfmpegRunOptions {
+    return {
+      isCanceled: () => this.canceledIds.has(job.id),
+      onStart: (proc) => this.active.set(job.id, { proc, canceled: false }),
+      onProgress
+    }
+  }
+
+  /** Fehlschlag eines Alles-Downloads in einen übersetzten Job-Fehler übersetzen. */
+  private failBundle (job: Job, settings: Settings, err: unknown): void {
+    job.speed = undefined
+    job.eta = undefined
+    job.speedBps = undefined
+    job.etaSeconds = undefined
+    job.finishedAt = Date.now()
+
+    if (
+      err instanceof BundleCanceledError ||
+      err instanceof ZipCanceledError ||
+      this.canceledIds.has(job.id)
+    ) {
+      job.status = 'canceled'
+      this.cleanupBundleDir(job.id)
+      return
+    }
+    if (err instanceof BundlePartError) {
+      job.status = 'error'
+      job.errorKey = err.mapped.key
+      job.errorVars = err.mapped.vars
+      job.error = translate(settings.language, err.mapped.key, err.mapped.vars)
+      job.errorDetail = err.detail.slice(-4000)
+      this.cleanupBundleDir(job.id)
+      return
+    }
+    const detail = err instanceof Error ? err.message : String(err)
+    job.status = 'error'
+    job.errorKey = 'error.zipFailed'
+    job.errorVars = { detail }
+    job.error = translate(settings.language, 'error.zipFailed', { detail })
+    job.errorDetail = detail
+    this.cleanupBundleDir(job.id)
+  }
+
+  /**
+   * Führt einen Teildownload eines Alles-Auftrags aus – inklusive
+   * Untertitel-Retry und der Prüfung, ob überhaupt eine Nutzdatei entstand.
+   */
+  private async downloadBundlePart (
+    job: Job,
+    settings: Settings,
+    bins: BinPaths,
+    workDir: string,
+    options: BundlePartOptions
+  ): Promise<BundlePartOutcome> {
+    const partSettings: Settings = {
+      ...settings,
+      filenameTemplate: withSuffix(settings.filenameTemplate, options.label),
+      subtitles: options.subtitles
+    }
+    const partRequest: DownloadRequest = {
+      ...job.request,
+      mode: options.mode,
+      saveThumbnail: options.saveThumbnail,
+      thumbnailFormat: options.thumbnailFormat,
+      embedThumbnail: options.embedThumbnail
+    }
+
+    const marker = markerPath(`${job.id}-${options.label}`)
+    removeMarker(marker)
+    const before = new Set(listFiles(workDir))
+    const args = buildDownloadArgs(partRequest, workDir, bins, partSettings, marker)
+
+    let result = await this.runPart(
+      job,
+      args,
+      options.partIndex,
+      options.partCount,
+      marker,
+      options.range
+    )
+    let retriedWithoutSubs = false
+
+    if (result.canceled || this.canceledIds.has(job.id)) {
+      return { result, retriedWithoutSubs }
+    }
+
+    // Untertitel können z. B. mit HTTP 429 scheitern, bevor das Video geladen
+    // wird – ein zweiter Lauf ohne Untertitel rettet den Download.
+    if (result.code !== 0 && SUBTITLE_ERROR.test(result.errorLog)) {
+      retriedWithoutSubs = true
+      removeMarker(marker)
+      const retryArgs = buildDownloadArgs(
+        partRequest,
+        workDir,
+        bins,
+        { ...partSettings, subtitles: 'none' },
+        marker
+      )
+      result = await this.runPart(
+        job,
+        retryArgs,
+        options.partIndex,
+        options.partCount,
+        marker,
+        options.range
+      )
+      if (result.canceled || this.canceledIds.has(job.id)) {
+        return { result, retriedWithoutSubs }
+      }
+    }
+
+    if (!result.filePath || !fs.existsSync(result.filePath)) {
+      // Marker/`--print` lieferten keinen Pfad (z. B. Nicht-ASCII-Probleme) –
+      // dann die neu entstandene Nutzdatei suchen.
+      const produced = listFiles(workDir).filter(
+        (file) => !before.has(file) && isMediaFile(file)
+      )
+      result = { ...result, filePath: produced[0] }
+    }
+
+    if (result.code !== 0 && !result.filePath) {
+      throw new BundlePartError(
+        mapError(result.errorLog, result.code, settings.cookiesBrowser),
+        result.errorLog
+      )
+    }
+    return { result, retriedWithoutSubs }
+  }
+
+  /**
+   * Führt einen yt-dlp-Teillauf aus.
+   *
+   * `range` legt fest, wie sich der Fortschritt dieses Laufs auf die
+   * Gesamtskala 0–100 verteilt; ohne `range` laufen die Teile anteilig
+   * nacheinander (alter 3-Teile-Weg).
+   */
   private runPart (
     job: Job,
     args: string[],
     partIndex: number,
     partCount: number,
-    markerFile?: string
+    markerFile?: string,
+    range?: StageRange
   ): Promise<PartResult> {
     return new Promise((resolve) => {
       const { ytDlp } = this.getBin()
@@ -742,6 +1282,10 @@ export class DownloadManager extends EventEmitter {
       const activeDownload: ActiveDownload = { proc, canceled: false }
       this.active.set(job.id, activeDownload)
       job.status = 'downloading'
+
+      // Jeder Teillauf ist ein eigener yt-dlp-Prozess mit eigenen Zählern –
+      // sonst würde die Basis von Teil 1 den Fortschritt von Teil 2 verfälschen.
+      clearTelemetry(job)
 
       let stdoutBuf = ''
       let stderrBuf = ''
@@ -759,18 +1303,14 @@ export class DownloadManager extends EventEmitter {
 
       const handleLine = (line: string): boolean => {
         if (line.startsWith('DLPROG|')) {
-          const [, downloadedRaw, totalRaw, totalEstRaw, speedRaw, etaRaw] = line.split('|')
-          const downloaded = Number(downloadedRaw) || 0
-          const total = Number(totalRaw) || Number(totalEstRaw) || 0
-          if (total > 0) {
-            const fraction = Math.min(0.995, downloaded / total)
-            job.progress = Math.max(
-              job.progress,
-              ((partIndex + fraction) / partCount) * 100
-            )
+          const fraction = this.readProgress(job, line)
+          if (fraction !== null) {
+            const value = range
+              ? mapRange(range, fraction)
+              : ((partIndex + fraction) / partCount) * RANGES.legacyBundle.to
+            const ceiling = range ? range.to : RANGES.legacyBundle.to
+            job.progress = Math.max(job.progress, Math.min(ceiling, value))
           }
-          job.speed = formatSpeed(Number(speedRaw))
-          job.eta = formatEta(Number(etaRaw))
           this.emitUpdate()
           return true
         }
@@ -778,6 +1318,8 @@ export class DownloadManager extends EventEmitter {
           job.status = 'processing'
           job.speed = undefined
           job.eta = undefined
+          job.speedBps = undefined
+          job.etaSeconds = undefined
           this.emitUpdate()
           return true
         }
@@ -839,17 +1381,77 @@ export class DownloadManager extends EventEmitter {
     }
   }
 
+  /**
+   * Liesst einen `DLPROG`-Datensatz in den Job (Bytes, Fragmente, Speed, ETA –
+   * Speed und ETA geglättet) und liefert den Fortschrittsbruchteil.
+   * `null` = Gesamtgröße (noch) unbekannt.
+   */
+  private readProgress (job: Job, line: string): number | null {
+    const parts = line.split('|')
+    const downloadedRaw = parts[1]
+    const totalRaw = parts[2]
+    const totalEstRaw = parts[3]
+    const speedRaw = parts[4]
+    const etaRaw = parts[5]
+    const fragIndexRaw = parts[6]
+    const fragCountRaw = parts[7]
+    // Letztes Feld: Dateiname (kann `|` enthalten – der Rest gehört dazu).
+    const filename = parts.length > 8 ? parts.slice(8).join('|') : (parts[8] ?? '')
+
+    // Untertitel, Thumbnail und Info-JSON sind Nebenprodukte im Kilobyte-Bereich.
+    // Würden sie als „fertige Spur“ zählen, stünde der Ring sofort auf 100 %,
+    // bevor das eigentliche Video überhaupt geladen wird.
+    if (filename && PROGRESS_SIDECAR_RE.test(filename)) return null
+
+    const downloaded = Number(downloadedRaw) || 0
+    const streamTotal = Number(totalRaw) || Number(totalEstRaw) || 0
+
+    // Spurwechsel erkennen: yt-dlp lädt Video und Audio nacheinander und
+    // startet den Zähler pro Spur neu. Die bereits fertige Spur addieren wir,
+    // damit der Prozentwert global stimmt und nicht beim zweiten Lauf stehen
+    // bleibt (oder zurückspringt).
+    const base = job.bytesBase ?? 0
+    const streamDone = (job.bytesDone ?? 0) - base
+    const previousStreamTotal = (job.bytesTotal ?? 0) - base
+    if (
+      previousStreamTotal > 0 &&
+      streamDone >= previousStreamTotal * 0.9 &&
+      downloaded < streamDone * 0.5
+    ) {
+      job.bytesBase = base + previousStreamTotal
+    }
+
+    const accumulated = job.bytesBase ?? 0
+    job.bytesDone = accumulated + downloaded
+    job.bytesTotal = streamTotal > 0 ? accumulated + streamTotal : undefined
+
+    const fragmentIndex = Number(fragIndexRaw)
+    const fragmentCount = Number(fragCountRaw)
+    job.fragmentIndex =
+      Number.isFinite(fragmentIndex) && fragmentIndex > 0 ? fragmentIndex : undefined
+    job.fragmentCount =
+      Number.isFinite(fragmentCount) && fragmentCount > 0 ? fragmentCount : undefined
+
+    const speed = Number(speedRaw)
+    job.speedBps =
+      Number.isFinite(speed) && speed > 0 ? smooth(job.speedBps, speed) : undefined
+    job.speed = formatSpeed(job.speedBps ?? 0)
+
+    const eta = Number(etaRaw)
+    job.etaSeconds =
+      Number.isFinite(eta) && eta > 0 ? smooth(job.etaSeconds, eta, 0.5) : undefined
+    job.eta = formatEta(job.etaSeconds ?? 0)
+
+    return streamTotal > 0 ? (job.bytesDone ?? 0) / (accumulated + streamTotal) : null
+  }
+
   private handleProgressLine (job: Job, line: string): boolean {
     if (!line) return false
     if (line.startsWith('DLPROG|')) {
-      const [, downloadedRaw, totalRaw, totalEstRaw, speedRaw, etaRaw] = line.split('|')
-      const downloaded = Number(downloadedRaw) || 0
-      const total = Number(totalRaw) || Number(totalEstRaw) || 0
-      if (total > 0) {
-        job.progress = Math.min(99.5, (downloaded / total) * 100)
+      const fraction = this.readProgress(job, line)
+      if (fraction !== null) {
+        job.progress = Math.max(job.progress, mapRange(RANGES.normalDownload, fraction))
       }
-      job.speed = formatSpeed(Number(speedRaw))
-      job.eta = formatEta(Number(etaRaw))
       if (job.status !== 'downloading') job.status = 'downloading'
       this.emitUpdate()
       return true
@@ -858,12 +1460,22 @@ export class DownloadManager extends EventEmitter {
       job.status = 'processing'
       job.speed = undefined
       job.eta = undefined
+      job.speedBps = undefined
+      job.etaSeconds = undefined
+      setStep(job, 'download', 'done')
+      setStep(job, 'process', 'active')
+      job.progress = Math.max(job.progress, RANGES.normalProcess.from)
       this.emitUpdate()
       return true
     }
     if (line.startsWith('DLDONE|')) {
       job.filePath = line.slice('DLDONE|'.length).trim()
-      job.progress = 100
+      // Nach `after_move` ist der Download samt Nachbearbeitung abgeschlossen.
+      setStep(job, 'download', 'done')
+      if (job.steps?.find((step) => step.id === 'process')?.status === 'active') {
+        setStep(job, 'process', 'done')
+      }
+      job.progress = Math.max(job.progress, RANGES.normalProcess.to)
       this.emitUpdate(true)
       return true
     }

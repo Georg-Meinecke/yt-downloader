@@ -82,10 +82,25 @@ export interface BundleOptions {
   thumbnailFormat: ThumbnailFormat
 }
 
-export interface BundleStage {
-  partIndex: number
-  partCount: number
-  part: BundlePartId | 'zip'
+/**
+ * Ein Schritt eines Downloads – die Fortschritts-Grafik zeigt damit, was schon
+ * fertig ist und was genau noch fehlt.
+ */
+export type JobStepId =
+  | 'download'
+  | 'both'
+  | 'video'
+  | 'audio'
+  | 'subs'
+  | 'thumb'
+  | 'process'
+  | 'zip'
+
+export type JobStepStatus = 'pending' | 'active' | 'done' | 'skipped'
+
+export interface JobStep {
+  id: JobStepId
+  status: JobStepStatus
 }
 
 export interface PlaylistEntry {
@@ -186,6 +201,27 @@ export interface Job {
   progress: number
   speed?: string
   eta?: string
+  /** Geschwindigkeit in Bytes/s (geglättet) für die Fortschritts-Grafik. */
+  speedBps?: number
+  /** Restzeit in Sekunden (geglättet) für die Fortschritts-Grafik. */
+  etaSeconds?: number
+  /** Bereits geladene Bytes der laufenden Datei. */
+  bytesDone?: number
+  /** Gesamtbytes der laufenden Datei (0/undefined = unbekannt). */
+  bytesTotal?: number
+  /**
+   * Bytes bereits abgeschlossener Spuren.
+   *
+   * yt-dlp lädt Video und Audio nacheinander und startet den Zähler dabei bei
+   * 0. Ohne diese Basis würde der Prozentwert beim Spurwechsel zurückspringen
+   * bzw. beim zweiten Lauf stehen bleiben.
+   */
+  bytesBase?: number
+  /** Fragment-Position von yt-dlp (nur bei fragmentierten Formaten). */
+  fragmentIndex?: number
+  fragmentCount?: number
+  /** Startzeitpunkt in ms – Basis für die Restzeit-Anzeige. */
+  startedAt?: number
   filePath?: string
   error?: string
   errorKey?: string
@@ -193,8 +229,8 @@ export interface Job {
   errorVars?: Record<string, string | number>
   createdAt: number
   finishedAt?: number
-  /** Fortschritt innerhalb eines Alles-Downloads. */
-  bundleStage?: BundleStage
+  /** Offene/erledigte Schritte – treibt die Schritt-Checkliste in der UI. */
+  steps?: JobStep[]
 }
 
 export interface Settings {
@@ -246,6 +282,12 @@ export interface Settings {
   proxy: string
   /** Frei eingebene yt-dlp-Argumente, am Ende des Befehls angehängt. */
   extraArgs: string
+  /**
+   * Version der gespeicherten Einstellungen. Wird angehoben, wenn sich ein
+   * Standardwert ändert und alte `settings.json`/`localStorage`-Daten einmalig
+   * migriert werden müssen (z. B. `concurrentFragments` 1 → 8).
+   */
+  settingsRev: number
 }
 
 export type UpdatePhase =

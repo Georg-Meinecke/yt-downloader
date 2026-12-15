@@ -83,7 +83,7 @@ const {
   subtitleLanguages
 } = require(path.join(outDir, 'args.js'))
 const { formatSelector } = require(path.join(outDir, 'format.js'))
-const { sanitizeDownloadOptions, DOWNLOAD_OPTION_DEFAULTS } = require(
+const { sanitizeDownloadOptions, migrateDownloadOptions, DOWNLOAD_OPTION_DEFAULTS } = require(
   path.join(outDir, 'download-options.js')
 )
 
@@ -306,18 +306,55 @@ check('ungültige Framerate', sanitized.maxFps, DOWNLOAD_OPTION_DEFAULTS.maxFps)
 check('ungültige SponsorBlock-Aktion', sanitized.sponsorBlock, 'off')
 check('Kategorien gefiltert', sanitized.sponsorBlockCategories, ['sponsor', 'intro'])
 check('ungültiges Tempo-Limit', sanitized.rateLimit, '')
-check('ungültige Fragment-Anzahl', sanitized.concurrentFragments, 1)
+check('ungültige Fragment-Anzahl', sanitized.concurrentFragments, DOWNLOAD_OPTION_DEFAULTS.concurrentFragments)
 check('ungültiger Proxy', sanitized.proxy, '')
 check('eigene Argumente getrimmt', sanitized.extraArgs, '--no-mtime')
 
 const valid = sanitizeDownloadOptions(
-  { audioBitrate: 256, rateLimit: '500K', proxy: 'http://127.0.0.1:8080', concurrentFragments: 8 },
+  { audioBitrate: 256, rateLimit: '500K', proxy: 'http://127.0.0.1:8080', concurrentFragments: 16 },
   { ...settings, ...DOWNLOAD_OPTION_DEFAULTS }
 )
 check('gültige Bitrate', valid.audioBitrate, 256)
 check('gültiges Tempo-Limit', valid.rateLimit, '500K')
 check('gültiger Proxy', valid.proxy, 'http://127.0.0.1:8080')
-check('gültige Fragment-Anzahl', valid.concurrentFragments, 8)
+check('gültige Fragment-Anzahl', valid.concurrentFragments, 16)
+
+/* ---------------- Tempo-Standard & Migration (1.9.0) ---------------- */
+
+check('Standard-Fragmente', DOWNLOAD_OPTION_DEFAULTS.concurrentFragments, 8)
+
+const defaultArgs = buildOptionArgs(request, { ...settings, ...DOWNLOAD_OPTION_DEFAULTS })
+ok(
+  'Standard erzeugt --concurrent-fragments 8',
+  defaultArgs.includes('--concurrent-fragments') &&
+    defaultArgs[defaultArgs.indexOf('--concurrent-fragments') + 1] === '8'
+)
+const singleArg = buildOptionArgs(request, { ...settings, concurrentFragments: 1 })
+ok('Fragmente 1 erzeugen kein Flag', !singleArg.includes('--concurrent-fragments'))
+
+// Migration: alte settings.json/localStorage mit dem alten Default 1.
+check(
+  'Migration: alter Default 1 → 8',
+  migrateDownloadOptions({ concurrentFragments: 1 }, { concurrentFragments: 1 }).concurrentFragments,
+  8
+)
+check(
+  'Migration: bereits migriert bleibt',
+  migrateDownloadOptions({ concurrentFragments: 1, settingsRev: 2 }, { concurrentFragments: 1 })
+    .concurrentFragments,
+  1
+)
+check(
+  'Migration: bewusst gewählte 4 bleibt',
+  migrateDownloadOptions({ concurrentFragments: 4, settingsRev: 2 }, { concurrentFragments: 4 })
+    .concurrentFragments,
+  4
+)
+check(
+  'Migration: fehlender Wert bleibt Standard',
+  migrateDownloadOptions({}, { concurrentFragments: 8 }).concurrentFragments,
+  8
+)
 
 rmSync(outDir, { recursive: true, force: true })
 
