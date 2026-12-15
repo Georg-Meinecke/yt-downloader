@@ -47,6 +47,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Einmal pro Lauf reicht: der Web-Build ist plattformunabhängig und muss
+      # grün sein, bevor etwas gemerged wird (GitHub Pages liefert genau diese Dateien).
+      - name: Build web version
+        if: matrix.key == 'linux-x64'
+        run: npm run build:web
+
       - name: Package
         run: npm run dist
         env:

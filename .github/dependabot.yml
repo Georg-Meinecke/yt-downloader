@@ -5,6 +5,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Electron 45 liefert Node 24 – neuere @types/node-Typen würden APIs
+      # beschreiben, die zur Laufzeit fehlen. Erst anpassen, wenn Electron
+      # auf eine neuere Node-Major-Version wechselt.
+      - dependency-name: "@types/node"
+        versions: [">=25"]
 
   - package-ecosystem: github-actions
     directory: "/"
