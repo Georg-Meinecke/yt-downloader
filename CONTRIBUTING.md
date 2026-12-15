@@ -23,10 +23,13 @@ npm run dev
 
 ```sh
 npm run typecheck
+npm run check:args
 npm run build
 ```
 
-Both must pass. If you touched `src/renderer` or `src/shared`, also run
+All must pass. `npm run check:args` compiles `src/shared` and verifies the
+yt-dlp arguments that the desktop app and the web version share – it is the
+guard that keeps both versions in sync. If you touched `src/renderer` or `src/shared`, also run
 `npm run build:web` – that bundle is what GitHub Pages serves. There is no
 unit-test suite yet, so please also verify your change manually in `npm run dev`
 and describe what you tested in the pull request.
@@ -78,7 +81,7 @@ Please open an issue first for larger features so the direction can be discussed
 
 1. Fork and create a branch: `git checkout -b feature/my-change`.
 2. Make the change, add tests or manual verification notes.
-3. Run `npx tsc --noEmit` and `npm run build`.
+3. Run `npm run typecheck`, `npm run check:args` and `npm run build`.
 4. Open a pull request against `main` and fill in the template.
 
 ## Releases

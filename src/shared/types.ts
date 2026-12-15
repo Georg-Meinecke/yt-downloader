@@ -38,6 +38,43 @@ export type ThumbnailFormat = 'jpg' | 'png' | 'webp'
 export type BundlePartId = 'video' | 'audio' | 'both'
 export type ImageFormat = 'jpg' | 'png' | 'webp' | 'bmp'
 
+/* ---------------- Download-Optionen (Desktop + Web) ---------------- */
+
+/** Audio-Bitrate in kbit/s beim Konvertieren nach mp3/m4a/ogg. */
+export type AudioBitrate = 128 | 192 | 256 | 320
+/** Bevorzugter Video-Codec – `auto` folgt dem gewählten Container. */
+export type VideoCodec = 'auto' | 'h264' | 'vp9' | 'av1'
+/** Höchste Framerate in fps, 0 = ohne Begrenzung. */
+export type MaxFps = 0 | 30 | 60
+/** SponsorBlock: Segmente markieren (Kapitel) oder herausschneiden. */
+export type SponsorBlockMode = 'off' | 'mark' | 'remove'
+export type SponsorCategory =
+  | 'sponsor'
+  | 'selfpromo'
+  | 'interaction'
+  | 'intro'
+  | 'outro'
+  | 'preview'
+  | 'music_offtopic'
+  | 'filler'
+
+export const AUDIO_BITRATES: AudioBitrate[] = [128, 192, 256, 320]
+export const VIDEO_CODECS: VideoCodec[] = ['auto', 'h264', 'vp9', 'av1']
+export const MAX_FPS_VALUES: MaxFps[] = [0, 30, 60]
+export const SPONSOR_CATEGORIES: SponsorCategory[] = [
+  'sponsor',
+  'selfpromo',
+  'interaction',
+  'intro',
+  'outro',
+  'preview',
+  'music_offtopic',
+  'filler'
+]
+/** '' = unbegrenzt, sonst yt-dlp-Syntax (`500K`, `2M`, …). */
+export const RATE_LIMITS = ['', '500K', '1M', '2M', '5M', '10M']
+export const FRAGMENT_VALUES = [1, 2, 4, 8, 16]
+
 /** „Alles herunterladen“: Video, Audio, Video+Audio, Untertitel und Thumbnail. */
 export interface BundleOptions {
   /** Ein ZIP pro Video statt loser Einzeldateien. */
@@ -129,6 +166,9 @@ export interface DownloadRequest {
   /** Gesetzt, wenn dieser Job ein „Alles herunterladen“-Bundle ausführt. */
   bundle?: BundleOptions
   playlistTitle?: string
+  /** Ausschnitt: `HH:MM:SS`/`MM:SS` – nur dieser Teil wird geladen. */
+  sectionStart?: string
+  sectionEnd?: string
 }
 
 export type JobStatus =
@@ -188,6 +228,24 @@ export interface Settings {
   updateSource: string
   /** Neue App-Versionen im Hintergrund installieren und neu starten. */
   autoInstallUpdates: boolean
+  /* --- Download-Optionen, die Desktop und Web gemeinsam nutzen --- */
+  audioBitrate: AudioBitrate
+  videoCodec: VideoCodec
+  maxFps: MaxFps
+  /** Untertitel ins Video einbetten statt nur als .srt ablegen. */
+  embedSubs: boolean
+  sponsorBlock: SponsorBlockMode
+  sponsorBlockCategories: SponsorCategory[]
+  /** Eine Datei pro Kapitel (`--split-chapters`). */
+  splitChapters: boolean
+  writeInfoJson: boolean
+  writeDescription: boolean
+  /** '' = unbegrenzt, sonst yt-dlp-Syntax (`500K`, `2M`, …). */
+  rateLimit: string
+  concurrentFragments: number
+  proxy: string
+  /** Frei eingebene yt-dlp-Argumente, am Ende des Befehls angehängt. */
+  extraArgs: string
 }
 
 export type UpdatePhase =

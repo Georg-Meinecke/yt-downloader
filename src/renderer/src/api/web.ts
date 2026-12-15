@@ -1,4 +1,5 @@
 import { translate } from '../../../shared/i18n'
+import { DOWNLOAD_OPTION_DEFAULTS, sanitizeDownloadOptions } from '../../../shared/download-options'
 import type {
   Api,
   AppState,
@@ -77,7 +78,8 @@ function defaults (): Settings {
     convertOverwrite: false,
     convertTarget: 'mp4',
     updateSource: DEFAULT_UPDATE_SOURCE,
-    autoInstallUpdates: false
+    autoInstallUpdates: false,
+    ...DOWNLOAD_OPTION_DEFAULTS
   }
 }
 
@@ -127,7 +129,9 @@ function normalize (raw: unknown): Settings {
     convertTarget: oneOf(r.convertTarget, CONVERT_TARGETS, base.convertTarget),
     updateSource:
       typeof r.updateSource === 'string' ? r.updateSource : base.updateSource,
-    autoInstallUpdates: bool('autoInstallUpdates', base.autoInstallUpdates)
+    autoInstallUpdates: bool('autoInstallUpdates', base.autoInstallUpdates),
+    // Gemeinsame Download-Optionen (Desktop + Web) an einem Ort validiert.
+    ...sanitizeDownloadOptions(r, base)
   }
 }
 

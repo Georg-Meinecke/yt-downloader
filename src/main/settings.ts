@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
+import { DOWNLOAD_OPTION_DEFAULTS, sanitizeDownloadOptions } from '../shared/download-options'
 import type {
   Accent,
   ConvertQuality,
@@ -52,7 +53,8 @@ function defaults (): Settings {
     convertOverwrite: false,
     convertTarget: 'mp4',
     updateSource: DEFAULT_UPDATE_SOURCE,
-    autoInstallUpdates: true
+    autoInstallUpdates: true,
+    ...DOWNLOAD_OPTION_DEFAULTS
   }
 }
 
@@ -130,7 +132,9 @@ function sanitize (raw: Partial<Settings>, base: Settings): Settings {
       typeof raw.updateSource === 'string' && raw.updateSource.trim()
         ? raw.updateSource.trim()
         : base.updateSource,
-    autoInstallUpdates: bool(raw.autoInstallUpdates, base.autoInstallUpdates)
+    autoInstallUpdates: bool(raw.autoInstallUpdates, base.autoInstallUpdates),
+    // Gemeinsame Download-Optionen (Desktop + Web) an einem Ort validiert.
+    ...sanitizeDownloadOptions(raw as Record<string, unknown>, base)
   }
 }
 

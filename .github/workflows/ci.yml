@@ -44,6 +44,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Check shared yt-dlp arguments
+        run: npm run check:args
+
       - name: Build
         run: npm run build
 

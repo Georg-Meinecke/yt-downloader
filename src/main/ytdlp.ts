@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { formatSelector } from '../shared/format'
+import { buildOptionArgs, outputTemplate, splitArgs } from '../shared/args'
 import type {
   BinPaths,
   DownloadRequest,
@@ -43,10 +43,10 @@ export function runYtDlp (
       reject(new Error('Zeitüberschreitung bei der Abfrage. Bitte erneut versuchen.'))
     }, opts.timeoutMs ?? 120000)
 
-    proc.stdout.setEncoding('utf8')
-    proc.stdout.on('data', (chunk: string) => { stdout += chunk })
-    proc.stderr.setEncoding('utf8')
-    proc.stderr.on('data', (chunk: string) => { stderr += chunk })
+    proc.stdout?.setEncoding('utf8')
+    proc.stdout?.on('data', (chunk: string) => { stdout += chunk })
+    proc.stderr?.setEncoding('utf8')
+    proc.stderr?.on('data', (chunk: string) => { stderr += chunk })
 
     proc.on('error', (err) => {
       if (done) return
@@ -89,7 +89,7 @@ export function buildDownloadArgs (
     '--progress-template',
     'download:DLPROG|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
     '--progress-template', 'postprocess:PPPROG|%(progress.status)s',
-    '-o', path.join(outDir, settings.filenameTemplate),
+    '-o', path.join(outDir, outputTemplate(settings.filenameTemplate, settings.splitChapters)),
     ...jsRuntimeArgs(bins.deno)
   ]
 
@@ -101,54 +101,10 @@ export function buildDownloadArgs (
   // Als Fallback zusätzlich auf stdout (kann bei Nicht-ASCII unbrauchbar sein).
   args.push('--print', 'after_move:DLDONE|%(filepath)s')
 
-  if (settings.cookiesBrowser !== 'none') {
-    args.push('--cookies-from-browser', settings.cookiesBrowser)
-  }
-
-  args.push('-f', formatSelector(req))
-
-  if (req.mode === 'video') {
-    args.push('--remux-video', req.videoContainer)
-  } else if (req.mode === 'audio') {
-    args.push('-x', '--audio-format', req.audioFormat)
-    if (req.audioFormat === 'mp3') {
-      args.push('--audio-quality', '320K')
-    }
-  } else {
-    args.push('--merge-output-format', req.bothContainer)
-  }
-
-  // Untertitel als .srt neben dem Video (auch automatisch generierte).
-  if (settings.subtitles !== 'none' && req.mode !== 'audio') {
-    const langs =
-      settings.subtitles === 'both'
-        ? 'de,de-DE,en,en-US'
-        : settings.subtitles === 'de'
-          ? 'de,de-DE'
-          : 'en,en-US'
-    args.push(
-      '--write-subs',
-      '--write-auto-subs',
-      '--sub-langs', langs,
-      '--convert-subs', 'srt'
-    )
-  }
-
-  if (req.embedMeta) {
-    args.push('--embed-metadata')
-    if (req.mode === 'both') args.push('--embed-chapters')
-  }
-  if (
-    req.embedThumbnail &&
-    req.mode === 'audio' &&
-    (req.audioFormat === 'mp3' || req.audioFormat === 'm4a')
-  ) {
-    args.push('--embed-thumbnail')
-  }
-  // Thumbnail zusätzlich als eigene Bilddatei ablegen.
-  if (req.saveThumbnail) {
-    args.push('--write-thumbnail', '--convert-thumbnails', req.thumbnailFormat ?? 'jpg')
-  }
+  // Gemeinsame Optionen – identisch mit der Web-Version.
+  args.push(...buildOptionArgs(req, settings))
+  // Eigene Argumente zuletzt, damit sie alles Übrige überschreiben können.
+  args.push(...splitArgs(settings.extraArgs))
 
   args.push(req.url)
   return args
