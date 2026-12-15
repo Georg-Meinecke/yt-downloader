@@ -13,7 +13,7 @@ import type {
   UpdateState
 } from '../../../shared/types'
 import { api, isWeb } from '../api'
-import { CONVERT_TARGETS, COOKIES_BROWSERS } from '../../../shared/types'
+import { CONVERT_TARGETS, COOKIES_BROWSERS, FRAGMENT_VALUES, RATE_LIMITS } from '../../../shared/types'
 import { useI18n } from '../i18n'
 import { ACCENT_COLORS } from '../theme'
 import { IconExternal, IconFolder, IconGear, IconRefresh, IconX } from './Icons'
@@ -417,6 +417,61 @@ export function SettingsModal ({
                     <option value="png">PNG</option>
                     <option value="webp">WebP</option>
                   </select>
+                </label>
+              </div>
+
+              <div className="settings-group">
+                <h3>{t('settings.network')}</h3>
+                <div className="settings-grid">
+                  <label className="field">
+                    <span className="field-label">{t('settings.rateLimit')}</span>
+                    <select
+                      value={draft.rateLimit}
+                      onChange={(event) => patch({ rateLimit: event.target.value })}
+                    >
+                      <option value="">{t('settings.rateLimit.unlimited')}</option>
+                      {RATE_LIMITS.filter(Boolean).map((limit) => (
+                        <option key={limit} value={limit}>{limit}</option>
+                      ))}
+                    </select>
+                    <span className="field-hint">{t('settings.rateLimitHint')}</span>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{t('settings.fragments')}</span>
+                    <select
+                      value={draft.concurrentFragments}
+                      onChange={(event) =>
+                        patch({ concurrentFragments: Number(event.target.value) })
+                      }
+                    >
+                      {FRAGMENT_VALUES.map((value) => (
+                        <option key={value} value={value}>{value}</option>
+                      ))}
+                    </select>
+                    <span className="field-hint">{t('settings.fragmentsHint')}</span>
+                  </label>
+                </div>
+                <label className="field">
+                  <span className="field-label">{t('settings.proxy')}</span>
+                  <input
+                    type="text"
+                    value={draft.proxy}
+                    placeholder="http://127.0.0.1:8080"
+                    spellCheck={false}
+                    onChange={(event) => patch({ proxy: event.target.value })}
+                  />
+                  <span className="field-hint">{t('settings.proxyHint')}</span>
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('settings.extraArgs')}</span>
+                  <input
+                    type="text"
+                    value={draft.extraArgs}
+                    placeholder="--no-mtime"
+                    spellCheck={false}
+                    onChange={(event) => patch({ extraArgs: event.target.value })}
+                  />
+                  <span className="field-hint">{t('settings.extraArgsHint')}</span>
                 </label>
               </div>
 

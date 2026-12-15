@@ -19,6 +19,7 @@ import type {
   VideoInfo
 } from '../../shared/types'
 import { buildYtDlpCommand } from '../../shared/command'
+import { DOWNLOAD_OPTION_DEFAULTS } from '../../shared/download-options'
 import { api, isWeb } from './api'
 import { createT } from '../../shared/i18n'
 import { I18nContext } from './i18n'
@@ -46,6 +47,7 @@ import {
   IconX
 } from './components/Icons'
 import { HistoryRow, JobRow } from './components/Queue'
+import { AdvancedOptions, type SectionRange } from './components/AdvancedOptions'
 import { SettingsModal, type SettingsTab } from './components/SettingsModal'
 import { ConverterPage } from './components/ConverterPage'
 import { WebCta, WebGuide } from './components/WebGuide'
@@ -136,6 +138,8 @@ export default function App (): ReactNode {
   const [audioFormat, setAudioFormat] = useState<AudioFormat>('mp3')
   const [bothContainer, setBothContainer] = useState<BothContainer>('mkv')
   const [embedThumbnail, setEmbedThumbnail] = useState(false)
+  /** Ausschnitt (Start/Ende) – gilt nur für den gerade analysierten Link. */
+  const [section, setSection] = useState<SectionRange>({ start: '', end: '' })
 
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [descOpen, setDescOpen] = useState(false)
@@ -224,10 +228,13 @@ export default function App (): ReactNode {
     setDetailsOpen(false)
     setDescOpen(false)
     setTagsOpen(false)
+    const previousId = info?.id ?? null
     try {
       const result = await api.fetchInfo(target, playlistMode)
       setInfo(result)
       setUrl(target)
+      // Beim Wechsel zu einem anderen Video den Ausschnitt zurücksetzen.
+      if (previousId !== result.id) setSection({ start: '', end: '' })
       setLoadAll(Boolean(result.entries && result.entries.length > 0))
     } catch (err) {
       setError(errorMessage(err))
@@ -296,7 +303,9 @@ export default function App (): ReactNode {
       embedThumbnail: mode === 'audio' ? embedThumbnail : false,
       saveThumbnail: settings.saveThumbnail,
       thumbnailFormat: settings.thumbnailFormat,
-      zip: settings.zipDownloads
+      zip: settings.zipDownloads,
+      sectionStart: section.start.trim() || undefined,
+      sectionEnd: section.end.trim() || undefined
     }
     const entries = info.entries && info.entries.length > 1 ? info.entries : null
     const requests: DownloadRequest[] = entries
@@ -341,7 +350,9 @@ export default function App (): ReactNode {
       embedThumbnail: mode === 'audio' ? embedThumbnail : false,
       saveThumbnail: true,
       thumbnailFormat: everythingFormat,
-      bundle: { zip, thumbnailFormat: everythingFormat }
+      bundle: { zip, thumbnailFormat: everythingFormat },
+      sectionStart: section.start.trim() || undefined,
+      sectionEnd: section.end.trim() || undefined
     }
     const entries = info.entries && info.entries.length > 1 ? info.entries : null
     const requests: DownloadRequest[] = entries
@@ -384,8 +395,12 @@ export default function App (): ReactNode {
       })
     }
     if (mode === 'audio') {
-      return audioFormat === 'mp3'
-        ? t('output.audio', { format: audioFormat.toUpperCase() })
+      const lossy = audioFormat === 'mp3' || audioFormat === 'm4a'
+      return lossy
+        ? t('output.audio', {
+            format: audioFormat.toUpperCase(),
+            bitrate: settings?.audioBitrate ?? DOWNLOAD_OPTION_DEFAULTS.audioBitrate
+          })
         : t('output.audioGeneric', { format: audioFormat.toUpperCase() })
     }
     return bothContainer === 'mkv' ? t('output.bothMkv') : t('output.bothMp4')
@@ -529,7 +544,9 @@ export default function App (): ReactNode {
             embedThumbnail: mode === 'audio' ? embedThumbnail : false,
             saveThumbnail: settings.saveThumbnail,
             thumbnailFormat: settings.thumbnailFormat,
-            zip: settings.zipDownloads
+            zip: settings.zipDownloads,
+            sectionStart: section.start.trim() || undefined,
+            sectionEnd: section.end.trim() || undefined
           },
           settings
         )
@@ -1071,6 +1088,15 @@ export default function App (): ReactNode {
                         </select>
                       </label>
                     </div>
+
+                    <AdvancedOptions
+                      settings={settings}
+                      mode={mode}
+                      audioFormat={audioFormat}
+                      section={section}
+                      onPatch={updateSettings}
+                      onSectionChange={setSection}
+                    />
 
                     <div className="download-bar">
                       <span className="output-hint">
