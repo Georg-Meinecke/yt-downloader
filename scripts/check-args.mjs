@@ -221,6 +221,11 @@ ok(
   sponsor.includes('--sponsorblock-remove') &&
     sponsor[sponsor.indexOf('--sponsorblock-remove') + 1] === 'sponsor,selfpromo,intro'
 )
+const audioSponsor = buildOptionArgs(
+  { ...request, mode: 'audio', audioFormat: 'mp3' },
+  { ...settings, sponsorBlock: 'remove' }
+)
+ok('kein SponsorBlock im Audio-Modus', !audioSponsor.includes('--sponsorblock-remove'))
 
 const clip = buildOptionArgs({ ...request, sectionStart: '1:30', sectionEnd: '4:15' }, settings)
 ok(

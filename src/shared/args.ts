@@ -162,7 +162,13 @@ export function buildOptionArgs (
   }
 
   // SponsorBlock: Segmente als Kapitel markieren oder herausschneiden.
-  if (settings.sponsorBlock !== 'off' && settings.sponsorBlockCategories.length > 0) {
+  // Nur bei Video-Downloads – yt-dlp arbeitet hier an der Videodatei, die es
+  // im Audio-Modus gar nicht gibt (die UI blendet die Option entsprechend aus).
+  if (
+    req.mode !== 'audio' &&
+    settings.sponsorBlock !== 'off' &&
+    settings.sponsorBlockCategories.length > 0
+  ) {
     args.push(
       settings.sponsorBlock === 'remove' ? '--sponsorblock-remove' : '--sponsorblock-mark',
       settings.sponsorBlockCategories.join(',')
