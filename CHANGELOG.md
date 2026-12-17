@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Release policy and tooling ([RELEASE_POLICY.md](RELEASE_POLICY.md)):
+  - `npm run release:check` (`scripts/release-check.mjs`) classifies changes since the
+    last `v*` tag and reports whether a full release is required or a small update
+    (push to `main`, automatic GitHub Pages deploy) is enough.
+  - `npm run verify` runs `typecheck`, `check:args`, `check:i18n`, `build` and `build:web`.
+  - `scripts/release.mjs` now updates `package-lock.json` together with `package.json`
+    and restores both if the release fails.
+- Small updates (web-only changes, docs, CI, tooling) no longer require a full
+  release; desktop-relevant small changes are collected and bundled into the next
+  full release. Full releases always cover all platforms.
+
 ## [1.11.0] - 2026-12-17
 
 ### Added

@@ -213,33 +213,44 @@ npm run preview:web   # lokal ausliefern
 
 ## Release veröffentlichen
 
-Releases werden für **alle Plattformen** von GitHub Actions gebaut:
+Die vollständigen Regeln stehen in [RELEASE_POLICY.md](RELEASE_POLICY.md). Kurz:
 
-1. Version erhöhen und Changelog-Eintrag schreiben:
+- **Small Updates** (Web-only-Code, Doku, CI, Checks, Skripte) brauchen keinen Full
+  Release: `npm run release:check` und `npm run verify` ausführen, committen und auf
+  `main` pushen. GitHub Pages deployt Web-Änderungen automatisch; kleine
+  Desktop-Änderungen werden auf `main` gesammelt und mit dem nächsten Full Release
+  gebündelt.
+- **Full Releases** sind nötig, sobald Desktop-Nutzer eine Änderung erhalten sollen.
+  Sie werden für **alle Plattformen** von GitHub Actions gebaut:
+
+1. `npm run release:check` ausführen, die Version in `package.json` und
+   `package-lock.json` erhöhen (z. B. `npm run release -- --minor`) und
+   `CHANGELOG.md` aktualisieren:
    ```sh
-   npm run release -- --minor     # erhöht package.json und baut die lokalen Pakete
+   npm run release -- --minor     # erhöht package.json + package-lock.json und baut die lokalen Pakete
    ```
-2. `CHANGELOG.md` aktualisieren, committen, taggen und pushen:
+2. `npm run verify` ausführen, dann committen, auf `main` pushen, taggen und pushen:
    ```sh
    git add -A && git commit -m "Release <version>"
+   git push origin main
    git tag v<version>
-   git push --follow-tags
+   git push origin v<version>
    ```
 3. Der `Release`-Workflow baut Windows, macOS (x64 + arm64) und Linux, führt die
    Fragment-Dateien zu `latest.json` zusammen und veröffentlicht das Release samt
    `SHA256SUMS.txt`.
 
-Für ein schnelles Windows-only-Release von deinem Rechner erzeugt
-`npm run release -- --github` das Release ebenfalls – bereits vorhandene
-Plattform-Einträge im veröffentlichten `latest.json` bleiben dabei erhalten.
+Nie Teil-Releases für nur eine Plattform veröffentlichen – dem Update-Feed fehlt dann
+der Eintrag für die anderen Plattformen und deren Auto-Updater bekommt keine Updates
+mehr. Lokale `--github`-Builds sind nur zum Testen gedacht.
 
 Release-Flags:
 
-- `npm run release -- --major` / `--minor` – Version erhöhen
+- `npm run release -- --major` / `--minor` – Version erhöhen (Standard: Patch)
 - `npm run release -- --no-bump` – aktuelle Version neu bauen/veröffentlichen
 - `npm run release -- --skip-build` – nur das Update-Fragment neu schreiben
 - `npm run release -- --portable` – zusätzlich die portable EXE bauen (Windows)
-- `npm run release -- --github` – GitHub-Release anlegen/ergänzen
+- `npm run release -- --github` – GitHub-Release aus einem lokalen Build anlegen/ergänzen
 
 Standardmäßig prüft die App `https://github.com/Georg-Meinecke/yt-downloader/releases/latest/download/`
 auf Updates. Der Feed (`latest.json`) enthält pro Plattform einen Eintrag, sodass jede
@@ -283,7 +294,8 @@ Update-Quelle.
 ## Mitwachen
 
 Beiträge sind willkommen. Lies bitte [CONTRIBUTING.md](CONTRIBUTING.md) für Setup, Code-Style
-und Pull-Request-Checkliste sowie [SECURITY.md](SECURITY.md) für die Meldung von Schwachstellen.
+und Pull-Request-Checkliste, [RELEASE_POLICY.md](RELEASE_POLICY.md) für die Release-Regeln
+sowie [SECURITY.md](SECURITY.md) für die Meldung von Schwachstellen.
 Mit deiner Teilnahme stimmst du dem [Code of Conduct](CODE_OF_CONDUCT.md) zu.
 
 ## Hinweise und Disclaimer

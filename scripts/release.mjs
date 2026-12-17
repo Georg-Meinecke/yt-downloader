@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
  * Baut die Pakete DER LAUFENDEN Plattform und schreibt ein Update-Fragment.
  *
  * Ablauf:
- *   1. Version in package.json erhöhen (standardmäßig Patch)
+ *   1. Version in package.json und package-lock.json erhöhen (standardmäßig Patch)
  *   2. `npm run icon` + `npm run build` + electron-builder
  *   3. dist/feed-<platform>-<arch>.json schreiben (Fragment für latest.json)
  *   4. lokal: Update-Ordner mit latest.json füllen (für Update-Tests)
@@ -45,8 +45,10 @@ const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
 const platformKey = `${platform}-${arch}`
 
 const pkgPath = path.join(root, 'package.json')
+const lockPath = path.join(root, 'package-lock.json')
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
 const previousVersion = pkg.version
+let previousLock = null
 let version = previousVersion
 
 if (!noBump) {
@@ -57,6 +59,19 @@ if (!noBump) {
 
   pkg.version = version
   fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8')
+  if (fs.existsSync(lockPath)) {
+    previousLock = fs.readFileSync(lockPath, 'utf8')
+    try {
+      const lock = JSON.parse(previousLock)
+      lock.version = version
+      if (lock.packages && typeof lock.packages === 'object' && lock.packages['']) {
+        lock.packages[''].version = version
+      }
+      fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`, 'utf8')
+    } catch (err) {
+      console.warn(`package-lock.json konnte nicht aktualisiert werden: ${err.message}`)
+    }
+  }
   console.log(`\nVersion: ${previousVersion} → ${version}\n`)
 }
 
@@ -65,6 +80,13 @@ function restoreVersion () {
   const current = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
   current.version = previousVersion
   fs.writeFileSync(pkgPath, `${JSON.stringify(current, null, 2)}\n`, 'utf8')
+  if (previousLock !== null) {
+    try {
+      fs.writeFileSync(lockPath, previousLock, 'utf8')
+    } catch {
+      /* Lockfile unverändert lassen */
+    }
+  }
   console.log(`Version zurückgesetzt auf ${previousVersion}.`)
 }
 

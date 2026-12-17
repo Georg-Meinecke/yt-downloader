@@ -210,33 +210,43 @@ npm run preview:web   # serve it locally
 
 ## Publishing a release
 
-Releases are built for **all platforms** by GitHub Actions:
+The full rules are in [RELEASE_POLICY.md](RELEASE_POLICY.md). In short:
 
-1. Bump the version and write the changelog entry:
+- **Small updates** (web-only code, documentation, CI, checks, scripts) need no
+  full release: run `npm run release:check` and `npm run verify`, commit and push
+  `main`. GitHub Pages deploys web changes automatically; desktop-relevant small
+  changes are collected on `main` and bundled into the next full release.
+- **Full releases** are required when desktop users should receive a change.
+  They are built for **all platforms** by GitHub Actions:
+
+1. Run `npm run release:check`, bump the version in `package.json` and
+   `package-lock.json` (for example `npm run release -- --minor`) and update
+   `CHANGELOG.md`:
    ```sh
-   npm run release -- --minor     # bumps package.json and builds the local packages
+   npm run release -- --minor     # bumps package.json + package-lock.json and builds local packages
    ```
-2. Update `CHANGELOG.md`, commit, tag and push:
+2. Run `npm run verify`, then commit, push `main`, tag and push:
    ```sh
    git add -A && git commit -m "Release <version>"
+   git push origin main
    git tag v<version>
-   git push --follow-tags
+   git push origin v<version>
    ```
 3. The `Release` workflow builds Windows, macOS (x64 + arm64) and Linux, merges the
    per-platform fragments into `latest.json`, and publishes the release together with
    `SHA256SUMS.txt`.
 
-For a quick Windows-only release from your own machine, `npm run release -- --github`
-creates or extends the release as well – platform entries that already exist in the
-published `latest.json` are kept.
+Never publish partial releases for a single platform – the update feed would have no
+entry for the other platforms and their auto-updater would stop receiving updates.
+Local `--github` builds are for testing only.
 
 Release flags:
 
-- `npm run release -- --major` / `--minor` – bump the version
+- `npm run release -- --major` / `--minor` – bump the version (default: patch)
 - `npm run release -- --no-bump` – rebuild and publish the current version
 - `npm run release -- --skip-build` – only regenerate the feed fragment
 - `npm run release -- --portable` – also build the portable EXE (Windows)
-- `npm run release -- --github` – create/extend the GitHub release
+- `npm run release -- --github` – create/extend the GitHub release from a local build
 
 By default the app checks `https://github.com/Georg-Meinecke/yt-downloader/releases/latest/download/`
 for updates. The feed (`latest.json`) carries one entry per platform, so every
@@ -279,7 +289,8 @@ API (video ID only, short timeout), and – if you configured one – your updat
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup,
-the code style and the pull-request checklist, and [SECURITY.md](SECURITY.md) for reporting
+the code style and the pull-request checklist, [RELEASE_POLICY.md](RELEASE_POLICY.md) for
+the release rules, and [SECURITY.md](SECURITY.md) for reporting
 vulnerabilities. By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Notes and disclaimers

@@ -24,12 +24,15 @@ npm run dev
 ```sh
 npm run typecheck
 npm run check:args
+npm run check:i18n
 npm run build
 ```
 
-All must pass. `npm run check:args` compiles `src/shared` and verifies the
-yt-dlp arguments that the desktop app and the web version share – it is the
-guard that keeps both versions in sync. If you touched `src/renderer` or `src/shared`, also run
+All must pass (or run `npm run verify` to execute all checks and both builds).
+`npm run check:args` compiles `src/shared` and verifies the yt-dlp arguments
+that the desktop app and the web version share – it is the guard that keeps
+both versions in sync. `npm run check:i18n` checks all locale dictionaries
+against English. If you touched `src/renderer` or `src/shared`, also run
 `npm run build:web` – that bundle is what GitHub Pages serves. There is no
 unit-test suite yet, so please also verify your change manually in `npm run dev`
 and describe what you tested in the pull request.
@@ -51,14 +54,24 @@ static files, the web build must not depend on Electron: everything behind
 
 ## Releasing (maintainers)
 
+The full rules are in [RELEASE_POLICY.md](RELEASE_POLICY.md). In short:
+
 - User-visible changes go into `CHANGELOG.md` as they land (Keep a Changelog format).
-- Cut a release when: a feature or fix is finished and tested on at least one platform,
-  or bundled tools need refreshing, or a bug in a released version should reach users.
-- Version bumps follow SemVer: **patch** for fixes, **minor** for features and platform
-  support, **major** for breaking changes (settings format, supported OS).
-- Process: `npm run release -- --minor` → update the changelog date → commit →
-  `git tag v<version>` → `git push --follow-tags`. GitHub Actions builds all platforms
-  and publishes the release; check the `Release` workflow before announcing it.
+- **Small updates** (web-only code, documentation, CI, checks, scripts) need no
+  full release: run `npm run release:check`, verify, and push to `main`. GitHub
+  Pages deploys web changes automatically.
+- **Full releases** are required when desktop users should receive a change
+  (desktop runtime, build/package files, bundled tools, installer/updater,
+  security fixes). Small desktop-relevant changes are collected on `main` and
+  bundled into the next full release.
+- Version bumps follow SemVer: **patch** for fixes, **minor** for features and
+  platform support, **major** for breaking changes (settings format, supported OS).
+- Process for a full release: `npm run release:check` → bump the version in
+  `package.json` and `package-lock.json` (for example `npm run release -- --minor`)
+  and update the changelog date → `npm run verify` → commit, push `main`, tag
+  `v<version>` and push the tag. GitHub Actions builds all four platforms and
+  publishes the release; check the `Release` workflow before announcing it.
+  Never publish partial releases for a single platform.
 
 ## Code style
 
@@ -66,8 +79,9 @@ static files, the web build must not depend on Electron: everything behind
   named exports, `type` imports for types.
 - German comments where the surrounding code uses German comments; keep new comments
   short and explain *why*, not *what*.
-- UI strings must be added to **both** language tables in `src/shared/i18n.ts`
-  (`de` and `en`) with identical keys. Please run a quick parity check.
+- UI strings live in `src/shared/locales/<code>.json` (one file per language,
+  English is the reference). Add new keys to **all** dictionaries and run
+  `npm run check:i18n`; keys and `{placeholders}` must match English.
 - Prefer small, focused changes over large rewrites.
 
 ## What to work on
@@ -81,13 +95,15 @@ Please open an issue first for larger features so the direction can be discussed
 
 1. Fork and create a branch: `git checkout -b feature/my-change`.
 2. Make the change, add tests or manual verification notes.
-3. Run `npm run typecheck`, `npm run check:args` and `npm run build`.
+3. Run `npm run verify` (or at least `npm run typecheck`, `npm run check:args`,
+   `npm run check:i18n` and `npm run build`).
 4. Open a pull request against `main` and fill in the template.
 
 ## Releases
 
-Releases are created by the maintainer with `npm run release` (see README). Please do not
-open pull requests that bump the version in `package.json`.
+Releases are created by the maintainer following [RELEASE_POLICY.md](RELEASE_POLICY.md)
+(`npm run release:check` decides between a small update and a full release). Please do
+not open pull requests that bump the version in `package.json`.
 
 ## License
 

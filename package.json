@@ -39,6 +39,8 @@
     "typecheck": "tsc -b --noEmit",
     "check:args": "node scripts/check-args.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
+    "verify": "npm run typecheck && npm run check:args && npm run check:i18n && npm run build && npm run build:web",
+    "release:check": "node scripts/release-check.mjs",
     "fetch:bin": "node scripts/fetch-binaries.mjs",
     "icon": "node scripts/make-icon.mjs",
     "dist": "npm run icon && npm run build && electron-builder",
