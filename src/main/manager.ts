@@ -15,10 +15,10 @@ import type {
   JobStepStatus,
   Mode,
   Settings,
-  SubtitleSetting,
   ThumbnailFormat
 } from '../shared/types'
 import { translate } from '../shared/i18n'
+import { profileFromSettings } from '../shared/profile'
 import { buildDownloadArgs, mapError, type MappedError } from './ytdlp'
 import {
   extractAudio,
@@ -31,16 +31,22 @@ import { killTree, spawnTool } from './proc'
 interface ActiveDownload {
   proc: ChildProcess
   canceled: boolean
+  /** true, sobald der Nutzer den laufenden Netzwerk-Download pausiert. */
+  paused?: boolean
 }
 
 interface PartResult {
   code: number
   canceled: boolean
+  /** Der Teillauf wurde pausiert (Prozess beendet, Reste bleiben liegen). */
+  paused?: boolean
   errorLog: string
   filePath?: string
 }
 
 class BundleCanceledError extends Error {}
+/** Wird geworfen, wenn ein Alles-Download waehrend des Netzwerk-Teils pausiert wird. */
+class BundlePausedError extends Error {}
 
 class BundlePartError extends Error {
   constructor (
@@ -216,10 +222,13 @@ interface BundlePartOptions {
   range?: StageRange
   partIndex: number
   partCount: number
-  subtitles: SubtitleSetting
+  /** Untertitel-Sprachen dieses Teils (leer = keine). */
+  subtitleLangs: string[]
   saveThumbnail: boolean
   embedThumbnail: boolean
   thumbnailFormat: ThumbnailFormat
+  /** true, wenn dieser Lauf einen pausierten Download fortsetzt. */
+  resume?: boolean
 }
 
 interface BundlePartOutcome {
@@ -254,6 +263,14 @@ function partLabel (part: BundlePartId): string {
   if (part === 'audio') return 'Audio'
   if (part === 'both') return 'Video+Audio'
   return 'Video'
+}
+
+/**
+ * Untertitel-Sprachen fuer den Hauptteil eines Alles-Downloads: die
+ * benutzten Sprachen plus Deutsch/Englisch (dafür gibt es den Bundle-Button).
+ */
+function bundleSubtitleLangs (langs: string[]): string[] {
+  return [...new Set([...langs, 'de', 'en'])]
 }
 
 /** Hängt ein Lesbares Suffix vor die yt-dlp-Extension. */
@@ -331,17 +348,84 @@ export class DownloadManager extends EventEmitter {
   private active = new Map<string, ActiveDownload>()
   private running = new Set<string>()
   private canceledIds = new Set<string>()
+  /** Pausierte Jobs: Prozess beendet, Reste (.part) bleiben erhalten. */
+  private pausedIds = new Set<string>()
+  /** Pausierte Jobs mit angefangenen Dateien - nur die nutzen `--continue`. */
+  private partialIds = new Set<string>()
+  /** Beim naechsten Start fortsetzen (weiterladen statt ueberschreiben). */
+  private resumeIds = new Set<string>()
+  /** Gesperrte Warteschlange: es startet kein neuer Job. */
+  private queuePaused = false
   private bundleDirs = new Map<string, string>()
   /** Jobs, die nach einem Untertitel-Fehler schon einmal ohne Untertitel liefen. */
   private subtitleRetried = new Set<string>()
+  /** Letzte Protokollzeilen pro Job (yt-dlp/FFmpeg) fuer die Log-Ansicht. */
+  private logs = new Map<string, string[]>()
   private emitTimer: NodeJS.Timeout | null = null
 
   constructor (
     private readonly getSettings: () => Settings,
     private readonly getBin: () => BinPaths,
-    private readonly onFinished?: (job: Job) => void
+    private readonly onFinished?: (job: Job) => void,
+    /** Ordner fuer die Logdateien (`userData/logs`); ohne werden keine geschrieben. */
+    private readonly logDir?: string
   ) {
     super()
+  }
+
+  /**
+   * Einstellungen dieses Auftrags: globale Werte plus Preset-Schnappschuss.
+   *
+   * Ein in der Warteschlange liegender Job behaelt seine Optionen, auch wenn
+   * der Nutzer danach Preset oder Einstellungen aendert.
+   */
+  private effectiveSettings (job: Job): Settings {
+    const settings = this.getSettings()
+    return job.request.profile ? { ...settings, ...job.request.profile } : settings
+  }
+
+  /** Haengt eine Protokollzeile an den Job (hochstens 200 Zeilen). */
+  private appendLog (job: Job, line: string): void {
+    if (!line.trim()) return
+    let buffer = this.logs.get(job.id)
+    if (!buffer) {
+      buffer = []
+      this.logs.set(job.id, buffer)
+    }
+    buffer.push(line)
+    if (buffer.length > 200) buffer.splice(0, buffer.length - 200)
+  }
+
+  /** Schreibt das Protokoll eines fertigen Jobs auf die Platte. */
+  private writeLog (job: Job): void {
+    const buffer = this.logs.get(job.id)
+    if (!buffer || buffer.length === 0 || !this.logDir) return
+    try {
+      fs.mkdirSync(this.logDir, { recursive: true })
+      fs.writeFileSync(path.join(this.logDir, `${job.id}.log`), buffer.join('\n'), 'utf8')
+    } catch {
+      /* Logdatei ist reine Hilfe - ein Schreibfehler blockiert nie den Job. */
+    }
+  }
+
+  /** Vollstaendiges Protokoll eines Jobs (leer, wenn keines existiert). */
+  getLog (id: string): string {
+    const buffer = this.logs.get(id)
+    if (buffer) return buffer.join('\n')
+    // Logdatei vom letzten Lauf (z. B. Verlaufseintrag nach Neustart).
+    if (this.logDir) {
+      try {
+        return fs.readFileSync(path.join(this.logDir, `${id}.log`), 'utf8')
+      } catch {
+        /* keine Logdatei vorhanden */
+      }
+    }
+    return ''
+  }
+
+  /** true, wenn die Warteschlange pausiert ist. */
+  isQueuePaused (): boolean {
+    return this.queuePaused
   }
 
   list (): Job[] {
@@ -349,12 +433,17 @@ export class DownloadManager extends EventEmitter {
   }
 
   add (req: DownloadRequest): Job {
+    // Preset-Schnappschuss: der Job behaelt seine Optionen, auch wenn der
+    // Nutzer danach Einstellungen oder Presets aendert.
+    const request: DownloadRequest = req.profile
+      ? req
+      : { ...req, profile: profileFromSettings(this.getSettings()) }
     const job: Job = {
       id: randomUUID(),
-      request: req,
+      request,
       status: 'queued',
       progress: 0,
-      steps: initialSteps(req),
+      steps: initialSteps(request),
       createdAt: Date.now()
     }
     this.jobs.push(job)
@@ -378,6 +467,18 @@ export class DownloadManager extends EventEmitter {
       return
     }
 
+    if (job.status === 'paused') {
+      job.status = 'canceled'
+      job.finishedAt = Date.now()
+      this.pausedIds.delete(id)
+      this.partialIds.delete(id)
+      this.resumeIds.delete(id)
+      this.cleanupBundleDir(id)
+      this.writeLog(job)
+      this.emitUpdate(true)
+      return
+    }
+
     if (job.request.bundle || job.request.zip) {
       this.canceledIds.add(id)
     }
@@ -394,10 +495,79 @@ export class DownloadManager extends EventEmitter {
     }
   }
 
+  /**
+   * Pausiert einen Job.
+   *
+   * Nur der Netzwerk-Download laesst sich sauber anhalten: der yt-dlp-Prozess
+   * wird beendet, aber `.part`- und Fragmentdateien bleiben liegen. Laeufige
+   * lokale Schritte (FFmpeg, ZIP) laufen zu Ende - die UI blendet die Pause
+   * waehrend `processing` deshalb aus.
+   */
+  pause (id: string): void {
+    const job = this.jobs.find((item) => item.id === id)
+    if (!job) return
+    if (job.status === 'queued') {
+      job.status = 'paused'
+      this.emitUpdate(true)
+      return
+    }
+    if (job.status !== 'downloading') return
+
+    this.pausedIds.add(id)
+    this.partialIds.add(id)
+    const activeDownload = this.active.get(id)
+    if (activeDownload) {
+      activeDownload.paused = true
+      if (activeDownload.proc.pid) killTree(activeDownload.proc.pid)
+    } else {
+      // Kein Prozess mehr aktiv (Zwischenzustand): direkt als pausiert markieren.
+      job.status = 'paused'
+      this.pausedIds.delete(id)
+      this.writeLog(job)
+    }
+    this.emitUpdate(true)
+  }
+
+  /** Setzt einen pausierten Job fort - die Restdateien werden weitergeladen. */
+  resume (id: string): void {
+    const job = this.jobs.find((item) => item.id === id)
+    if (!job || job.status !== 'paused') return
+    this.pausedIds.delete(id)
+    // Nur mit angefangenen Dateien lohnt sich `--continue`; ein nie gestarteter
+    // Job startet frisch und darf vorhandene Dateien ueberschreiben.
+    if (this.partialIds.delete(id)) this.resumeIds.add(id)
+    job.status = 'queued'
+    job.finishedAt = undefined
+    this.emitUpdate(true)
+    this.pump()
+  }
+
+  /** Pausiert die ganze Warteschlange (laufende Jobs + keine neuen Starts). */
+  pauseAll (): void {
+    this.queuePaused = true
+    for (const job of this.jobs) {
+      if (job.status === 'downloading' || job.status === 'queued') this.pause(job.id)
+    }
+    this.emitUpdate(true)
+  }
+
+  /** Setzt die Warteschlange und alle pausierten Jobs fort. */
+  resumeAll (): void {
+    this.queuePaused = false
+    for (const job of this.jobs) {
+      if (job.status === 'paused') this.resume(job.id)
+    }
+    this.pump()
+    this.emitUpdate(true)
+  }
+
   retry (id: string): void {
     const job = this.jobs.find((j) => j.id === id)
     if (!job || (job.status !== 'error' && job.status !== 'canceled')) return
     this.canceledIds.delete(id)
+    this.pausedIds.delete(id)
+    this.partialIds.delete(id)
+    this.resumeIds.delete(id)
     this.subtitleRetried.delete(id)
     this.cleanupBundleDir(id)
     job.status = 'queued'
@@ -436,7 +606,18 @@ export class DownloadManager extends EventEmitter {
       if (activeDownload.proc.pid) killTree(activeDownload.proc.pid)
     }
     this.canceledIds.add(id)
+    this.pausedIds.delete(id)
+    this.partialIds.delete(id)
+    this.resumeIds.delete(id)
     this.subtitleRetried.delete(id)
+    this.logs.delete(id)
+    if (this.logDir) {
+      try {
+        fs.rmSync(path.join(this.logDir, `${id}.log`), { force: true })
+      } catch {
+        /* Logdatei war nie da */
+      }
+    }
     this.jobs = this.jobs.filter((j) => j.id !== id)
     this.cleanupBundleDir(id)
     this.emitUpdate(true)
@@ -466,6 +647,7 @@ export class DownloadManager extends EventEmitter {
   }
 
   pump (): void {
+    if (this.queuePaused) return
     const max = Math.max(1, Math.min(3, this.getSettings().maxParallel || 1))
     while (this.running.size < max) {
       const next = this.jobs.find((job) => job.status === 'queued')
@@ -475,12 +657,14 @@ export class DownloadManager extends EventEmitter {
   }
 
   private start (job: Job): void {
+    // Beim Fortsetzen einen pausierten Job mit `--continue` weiterladen.
+    const resume = this.resumeIds.delete(job.id)
     if (job.request.bundle) {
-      void this.startBundle(job)
+      void this.startBundle(job, resume)
       return
     }
 
-    const settings = this.getSettings()
+    const settings = this.effectiveSettings(job)
     const bins = this.getBin()
 
     try {
@@ -524,9 +708,9 @@ export class DownloadManager extends EventEmitter {
     try {
       // Nach einem Untertitel-Fehler läuft der Job nur noch ohne Untertitel.
       const argsSettings = this.subtitleRetried.has(job.id)
-        ? { ...settings, subtitles: 'none' as const }
+        ? { ...settings, subtitleLangs: [] }
         : settings
-      args = buildDownloadArgs(job.request, settings.outDir, bins, argsSettings, markerFile)
+      args = buildDownloadArgs(job.request, settings.outDir, bins, argsSettings, markerFile, resume)
     } catch (err) {
       job.status = 'error'
       job.error = err instanceof Error ? err.message : 'Unbekannter Fehler'
@@ -551,7 +735,10 @@ export class DownloadManager extends EventEmitter {
       stdoutBuf += chunk
       const lines = stdoutBuf.split(/\r?\n/)
       stdoutBuf = lines.pop() ?? ''
-      for (const line of lines) this.handleProgressLine(job, line)
+      for (const line of lines) {
+        if (this.handleProgressLine(job, line)) continue
+        this.appendLog(job, line)
+      }
     })
 
     proc.stderr?.setEncoding('utf8')
@@ -563,6 +750,7 @@ export class DownloadManager extends EventEmitter {
         if (this.handleProgressLine(job, line)) continue
         if (line.trim()) {
           errorLog += line + '\n'
+          this.appendLog(job, line)
           if (errorLog.length > 40000) errorLog = errorLog.slice(-40000)
         }
       }
@@ -571,6 +759,7 @@ export class DownloadManager extends EventEmitter {
     const finish = (): void => {
       this.active.delete(job.id)
       this.running.delete(job.id)
+      this.writeLog(job)
       this.emitUpdate(true)
       this.pump()
     }
@@ -605,7 +794,20 @@ export class DownloadManager extends EventEmitter {
         return
       }
 
+      if (activeDownload.paused) {
+        // Pausiert: .part- und Fragmentdateien bleiben liegen, der naechste
+        // Start lädt mit `--continue` weiter.
+        job.status = 'paused'
+        job.finishedAt = undefined
+        this.pausedIds.delete(job.id)
+        finish()
+        return
+      }
+
       if (code === 0) {
+        // Marker/`--print` können fehlen (z.B. wenn yt-dlp die Datei als
+        // bereits vorhanden übersprungen hat) - dann den Pfad sonstwo suchen.
+        if (!job.filePath) job.filePath = this.recoverFilePath(job, settings)
         this.subtitleRetried.delete(job.id)
         // Wurde die Nachbearbeitung nie angekündigt, gab es keine – dann als
         // „übersprungen“ markieren, sonst als erledigt (ein bereits erledigter
@@ -644,7 +846,7 @@ export class DownloadManager extends EventEmitter {
       if (
         SUBTITLE_ERROR.test(errorLog) &&
         !this.subtitleRetried.has(job.id) &&
-        settings.subtitles !== 'none'
+        settings.subtitleLangs.length > 0
       ) {
         this.subtitleRetried.add(job.id)
         finish()
@@ -660,6 +862,45 @@ export class DownloadManager extends EventEmitter {
       if (!job.request.bundle) this.canceledIds.delete(job.id)
       finish()
     })
+  }
+
+  /**
+   * Sucht die Ausgabedatei eines fertigen Downloads, wenn Marker und
+   * `--print` keinen Pfad lieferten (z.B. uebersprungene Datei oder
+   * Nicht-ASCII-Konsole).
+   */
+  private recoverFilePath (job: Job, settings: Settings): string | undefined {
+    const req = job.request
+    try {
+      const files = fs
+        .readdirSync(settings.outDir)
+        .filter((name) => isMediaFile(name))
+        .map((name) => {
+          const full = path.join(settings.outDir, name)
+          let mtime = 0
+          try {
+            mtime = fs.statSync(full).mtimeMs
+          } catch {
+            /* Datei gerade weg */
+          }
+          return { name, full, mtime }
+        })
+        .sort((a, b) => b.mtime - a.mtime)
+      if (files.length === 0) return undefined
+      if (req.videoId) {
+        const bracket = `[${req.videoId}]`
+        const hit = files.find((file) => file.name.includes(bracket))
+        if (hit) return hit.full
+      }
+      if (req.title && req.title.length >= 8) {
+        const stem = req.title.replace(/[<>:"/\\|?*]/g, '_').slice(0, 60)
+        const hit = files.find((file) => file.name.startsWith(stem))
+        if (hit) return hit.full
+      }
+    } catch {
+      /* Zielordner nicht lesbar */
+    }
+    return undefined
   }
 
   /**
@@ -759,14 +1000,14 @@ export class DownloadManager extends EventEmitter {
    * Ausnahme `splitChapters`: dort entstehen pro Kapitel eigene Dateien,
    * deshalb läuft vorerst `startBundleLegacy`.
    */
-  private async startBundle (job: Job): Promise<void> {
-    const settings = this.getSettings()
+  private async startBundle (job: Job, resume = false): Promise<void> {
+    const settings = this.effectiveSettings(job)
     const bins = this.getBin()
     const bundle = job.request.bundle
     if (!bundle) return
 
     if (settings.splitChapters) {
-      await this.startBundleLegacy(job)
+      await this.startBundleLegacy(job, resume)
       return
     }
 
@@ -791,11 +1032,13 @@ export class DownloadManager extends EventEmitter {
         range: RANGES.bundleDownload,
         partIndex: 1,
         partCount: total,
-        subtitles: 'both',
+        subtitleLangs: bundleSubtitleLangs(settings.subtitleLangs),
         saveThumbnail: true,
         embedThumbnail: false,
-        thumbnailFormat: bundle.thumbnailFormat
+        thumbnailFormat: bundle.thumbnailFormat,
+        resume
       })
+      if (main.result.paused || this.pausedIds.has(job.id)) throw new BundlePausedError()
       if (main.result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
 
       const mainPath = main.result.filePath
@@ -848,11 +1091,13 @@ export class DownloadManager extends EventEmitter {
           range: RANGES.bundleVideo,
           partIndex: 2,
           partCount: total,
-          subtitles: 'none',
+          subtitleLangs: [],
           saveThumbnail: false,
           embedThumbnail: false,
-          thumbnailFormat: bundle.thumbnailFormat
+          thumbnailFormat: bundle.thumbnailFormat,
+          resume
         })
+        if (fallback.result.paused || this.pausedIds.has(job.id)) throw new BundlePausedError()
         if (fallback.result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
         videoPath = fallback.result.filePath
       }
@@ -897,11 +1142,13 @@ export class DownloadManager extends EventEmitter {
           range: RANGES.bundleAudio,
           partIndex: 3,
           partCount: total,
-          subtitles: 'none',
+          subtitleLangs: [],
           saveThumbnail: false,
           embedThumbnail: wantCover,
-          thumbnailFormat: bundle.thumbnailFormat
+          thumbnailFormat: bundle.thumbnailFormat,
+          resume
         })
+        if (fallback.result.paused || this.pausedIds.has(job.id)) throw new BundlePausedError()
         if (fallback.result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
         audioPath = fallback.result.filePath
       }
@@ -960,8 +1207,10 @@ export class DownloadManager extends EventEmitter {
       this.failBundle(job, settings, err)
     } finally {
       this.canceledIds.delete(job.id)
+      this.pausedIds.delete(job.id)
       this.active.delete(job.id)
       this.running.delete(job.id)
+      this.writeLog(job)
       this.emitUpdate(true)
       this.pump()
     }
@@ -971,8 +1220,8 @@ export class DownloadManager extends EventEmitter {
    * Alter 3-Teile-Weg (Video, Audio, Video+Audio) – nur noch bei
    * `--split-chapters`, weil dort pro Kapitel eigene Ausgaben entstehen.
    */
-  private async startBundleLegacy (job: Job): Promise<void> {
-    const settings = this.getSettings()
+  private async startBundleLegacy (job: Job, resume = false): Promise<void> {
+    const settings = this.effectiveSettings(job)
     const bins = this.getBin()
     const bundle = job.request.bundle
     if (!bundle) return
@@ -999,14 +1248,16 @@ export class DownloadManager extends EventEmitter {
           label: partLabel(part),
           partIndex: index,
           partCount: total,
-          subtitles: part === 'video' ? 'both' : 'none',
+          subtitleLangs: part === 'video' ? bundleSubtitleLangs(settings.subtitleLangs) : [],
           saveThumbnail: part === 'video',
           thumbnailFormat: bundle.thumbnailFormat,
+          resume,
           embedThumbnail:
             part === 'audio' &&
             settings.embedThumbnail &&
             (job.request.audioFormat === 'mp3' || job.request.audioFormat === 'm4a')
         })
+        if (outcome.result.paused || this.pausedIds.has(job.id)) throw new BundlePausedError()
         if (outcome.result.canceled || this.canceledIds.has(job.id)) throw new BundleCanceledError()
 
         setStep(job, part, 'done')
@@ -1078,8 +1329,10 @@ export class DownloadManager extends EventEmitter {
       this.failBundle(job, settings, err)
     } finally {
       this.canceledIds.delete(job.id)
+      this.pausedIds.delete(job.id)
       this.active.delete(job.id)
       this.running.delete(job.id)
+      this.writeLog(job)
       this.emitUpdate(true)
       this.pump()
     }
@@ -1148,6 +1401,14 @@ export class DownloadManager extends EventEmitter {
     job.etaSeconds = undefined
     job.finishedAt = Date.now()
 
+    if (err instanceof BundlePausedError || this.pausedIds.has(job.id)) {
+      // Pausiert: Temp-Ordner bleibt erhalten, damit der Fortsetzen-Lauf die
+      // bereits geladenen Dateien weiterverwenden kann.
+      job.status = 'paused'
+      job.finishedAt = undefined
+      this.pausedIds.delete(job.id)
+      return
+    }
     if (
       err instanceof BundleCanceledError ||
       err instanceof ZipCanceledError ||
@@ -1189,7 +1450,7 @@ export class DownloadManager extends EventEmitter {
     const partSettings: Settings = {
       ...settings,
       filenameTemplate: withSuffix(settings.filenameTemplate, options.label),
-      subtitles: options.subtitles
+      subtitleLangs: options.subtitleLangs
     }
     const partRequest: DownloadRequest = {
       ...job.request,
@@ -1202,7 +1463,14 @@ export class DownloadManager extends EventEmitter {
     const marker = markerPath(`${job.id}-${options.label}`)
     removeMarker(marker)
     const before = new Set(listFiles(workDir))
-    const args = buildDownloadArgs(partRequest, workDir, bins, partSettings, marker)
+    const args = buildDownloadArgs(
+      partRequest,
+      workDir,
+      bins,
+      partSettings,
+      marker,
+      options.resume
+    )
 
     let result = await this.runPart(
       job,
@@ -1214,7 +1482,7 @@ export class DownloadManager extends EventEmitter {
     )
     let retriedWithoutSubs = false
 
-    if (result.canceled || this.canceledIds.has(job.id)) {
+    if (result.canceled || result.paused || this.canceledIds.has(job.id) || this.pausedIds.has(job.id)) {
       return { result, retriedWithoutSubs }
     }
 
@@ -1227,8 +1495,9 @@ export class DownloadManager extends EventEmitter {
         partRequest,
         workDir,
         bins,
-        { ...partSettings, subtitles: 'none' },
-        marker
+        { ...partSettings, subtitleLangs: [] },
+        marker,
+        options.resume
       )
       result = await this.runPart(
         job,
@@ -1238,18 +1507,32 @@ export class DownloadManager extends EventEmitter {
         marker,
         options.range
       )
-      if (result.canceled || this.canceledIds.has(job.id)) {
+      if (result.canceled || result.paused || this.canceledIds.has(job.id) || this.pausedIds.has(job.id)) {
         return { result, retriedWithoutSubs }
       }
     }
 
     if (!result.filePath || !fs.existsSync(result.filePath)) {
       // Marker/`--print` lieferten keinen Pfad (z. B. Nicht-ASCII-Probleme) –
-      // dann die neu entstandene Nutzdatei suchen.
-      const produced = listFiles(workDir).filter(
-        (file) => !before.has(file) && isMediaFile(file)
-      )
-      result = { ...result, filePath: produced[0] }
+      // dann die neu entstandene Nutzdatei suchen. Beim Fortsetzen liegt die
+      // Datei schon vollstaendig vor: nur Dateien mit dem Teilsuffix (und
+      // moeglichst der Video-ID) kommen in Frage - nie fremde Dateien im
+      // Zielordner.
+      const files = listFiles(workDir)
+      const produced = files.filter((file) => !before.has(file) && isMediaFile(file))
+      let existing: string[] = []
+      if (options.resume) {
+        const media = files.filter(isMediaFile)
+        const labelled = media.filter((file) =>
+          path.basename(file, path.extname(file)).includes(` - ${options.label}`)
+        )
+        const pool = labelled.length > 0 ? labelled : media
+        const withId = job.request.videoId
+          ? pool.filter((file) => path.basename(file).includes(`[${job.request.videoId}]`))
+          : []
+        existing = withId.length > 0 ? withId : pool
+      }
+      result = { ...result, filePath: produced[0] ?? existing[0] }
     }
 
     if (result.code !== 0 && !result.filePath) {
@@ -1355,7 +1638,13 @@ export class DownloadManager extends EventEmitter {
       proc.on('error', (err) => {
         errorLog += err.message
         const marked = markerFile ? readMarker(markerFile) : undefined
-        finish({ code: -1, canceled: activeDownload.canceled, errorLog, filePath: marked ?? filePath })
+        finish({
+          code: -1,
+          canceled: activeDownload.canceled,
+          paused: activeDownload.paused,
+          errorLog,
+          filePath: marked ?? filePath
+        })
       })
 
       proc.on('close', (code) => {
@@ -1363,6 +1652,7 @@ export class DownloadManager extends EventEmitter {
         finish({
           code: code ?? -1,
           canceled: activeDownload.canceled,
+          paused: activeDownload.paused,
           errorLog,
           filePath: marked ?? filePath
         })

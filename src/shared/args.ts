@@ -1,5 +1,5 @@
 import { formatSelector } from './format'
-import type { DownloadRequest, Settings, SubtitleSetting } from './types'
+import type { DownloadRequest, Settings } from './types'
 
 /**
  * Gemeinsamer yt-dlp-Argument-Baukasten für Desktop-App und Web-Version.
@@ -12,10 +12,8 @@ import type { DownloadRequest, Settings, SubtitleSetting } from './types'
  */
 
 /** Untertitel-Sprachen exakt wie in den Einstellungen. */
-export function subtitleLanguages (subtitles: SubtitleSetting): string {
-  if (subtitles === 'both') return 'de,de-DE,en,en-US'
-  if (subtitles === 'de') return 'de,de-DE'
-  return 'en,en-US'
+export function subtitleLanguages (langs: string[]): string {
+  return langs.join(',')
 }
 
 /**
@@ -91,7 +89,8 @@ export function splitArgs (input: string): string[] {
 type OptionSettings = Pick<
   Settings,
   | 'cookiesBrowser'
-  | 'subtitles'
+  | 'subtitleLangs'
+  | 'includeAutoSubs'
   | 'audioBitrate'
   | 'videoCodec'
   | 'maxFps'
@@ -135,12 +134,14 @@ export function buildOptionArgs (
 
   // Untertitel als .srt neben dem Video (auch automatisch generierte),
   // optional zusätzlich ins Video eingebettet.
-  if (settings.subtitles !== 'none' && req.mode !== 'audio') {
+  if (settings.subtitleLangs.length > 0 && req.mode !== 'audio') {
+    args.push('--write-subs')
+    if (settings.includeAutoSubs) args.push('--write-auto-subs')
     args.push(
-      '--write-subs',
-      '--write-auto-subs',
-      '--sub-langs', subtitleLanguages(settings.subtitles),
-      '--convert-subs', 'srt'
+      '--sub-langs',
+      subtitleLanguages(settings.subtitleLangs),
+      '--convert-subs',
+      'srt'
     )
     if (settings.embedSubs) args.push('--embed-subs')
   }

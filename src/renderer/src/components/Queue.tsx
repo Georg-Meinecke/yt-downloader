@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Job } from '../../../shared/types'
 import { useI18n } from '../i18n'
 import { formatDate } from '../utils'
-import { IconCheck, IconFolder, IconRefresh, IconTrash, IconX } from './Icons'
+import { IconCheck, IconFolder, IconPause, IconPlay, IconRefresh, IconTerminal, IconTrash, IconX } from './Icons'
 import { JobProgress } from './JobProgress'
 
 function qualityLabel (height: number, t: (key: string) => string): string {
@@ -51,20 +51,36 @@ function statusText (
       return job.errorKey ? t(job.errorKey, job.errorVars) : job.error || t('queue.statusError')
     case 'canceled':
       return t('queue.statusCanceled')
+    case 'paused':
+      return t('queue.statusPaused')
   }
 }
 
 interface JobRowProps {
   job: Job
   onCancel: (id: string) => void
+  onPause: (id: string) => void
+  onResume: (id: string) => void
   onRetry: (id: string) => void
   onRemove: (id: string) => void
   onShow: (path: string) => void
+  onLog: (job: Job) => void
 }
 
-export function JobRow ({ job, onCancel, onRetry, onRemove, onShow }: JobRowProps): ReactNode {
+export function JobRow ({
+  job,
+  onCancel,
+  onPause,
+  onResume,
+  onRetry,
+  onRemove,
+  onShow,
+  onLog
+}: JobRowProps): ReactNode {
   const { t } = useI18n()
   const active = job.status === 'downloading' || job.status === 'processing'
+  const paused = job.status === 'paused'
+  const pausable = job.status === 'queued' || job.status === 'downloading'
   const status = statusText(job, t)
 
   return (
@@ -102,9 +118,24 @@ export function JobRow ({ job, onCancel, onRetry, onRemove, onShow }: JobRowProp
       </div>
 
       <div className="job-actions">
-        {active && (
+        {pausable && (
+          <button className="icon-btn" title={t('tooltip.pause')} onClick={() => onPause(job.id)}>
+            <IconPause size={17} />
+          </button>
+        )}
+        {paused && (
+          <button className="icon-btn" title={t('tooltip.resume')} onClick={() => onResume(job.id)}>
+            <IconPlay size={17} />
+          </button>
+        )}
+        {(active || paused) && (
           <button className="icon-btn" title={t('tooltip.cancel')} onClick={() => onCancel(job.id)}>
             <IconX size={17} />
+          </button>
+        )}
+        {job.status !== 'queued' && (
+          <button className="icon-btn" title={t('tooltip.log')} onClick={() => onLog(job)}>
+            <IconTerminal size={17} />
           </button>
         )}
         {(job.status === 'error' || job.status === 'canceled') && (
@@ -121,7 +152,7 @@ export function JobRow ({ job, onCancel, onRetry, onRemove, onShow }: JobRowProp
             <IconFolder size={17} />
           </button>
         )}
-        {!active && (
+        {!active && !paused && (
           <button className="icon-btn" title={t('tooltip.remove')} onClick={() => onRemove(job.id)}>
             <IconTrash size={17} />
           </button>
@@ -135,9 +166,10 @@ interface HistoryRowProps {
   job: Job
   onRemove: (id: string) => void
   onShow: (path: string) => void
+  onLog: (job: Job) => void
 }
 
-export function HistoryRow ({ job, onRemove, onShow }: HistoryRowProps): ReactNode {
+export function HistoryRow ({ job, onRemove, onShow, onLog }: HistoryRowProps): ReactNode {
   const { t, lang } = useI18n()
 
   return (
@@ -164,6 +196,9 @@ export function HistoryRow ({ job, onRemove, onShow }: HistoryRowProps): ReactNo
       </div>
 
       <div className="job-actions">
+        <button className="icon-btn" title={t('tooltip.log')} onClick={() => onLog(job)}>
+          <IconTerminal size={17} />
+        </button>
         {job.filePath && (
           <button
             className="icon-btn"

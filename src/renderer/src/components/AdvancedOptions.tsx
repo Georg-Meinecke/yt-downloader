@@ -108,7 +108,7 @@ export function AdvancedOptions ({
                 </select>
               </label>
 
-              {settings.subtitles !== 'none' && (
+              {settings.subtitleLangs.length > 0 && (
                 <label className="checkbox-row">
                   <input
                     type="checkbox"

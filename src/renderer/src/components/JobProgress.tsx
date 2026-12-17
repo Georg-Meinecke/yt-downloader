@@ -71,13 +71,15 @@ export function JobProgress ({ job }: JobProgressProps): ReactNode {
   const stage =
     job.status === 'queued'
       ? t('queue.statusQueued')
-      : active
-        ? t('queue.step', {
-            index: activeIndex + 1,
-            count: steps.length,
-            label: t(`queue.step.${active.id}`)
-          })
-        : ''
+      : job.status === 'paused'
+        ? t('queue.statusPaused')
+        : active
+          ? t('queue.step', {
+              index: activeIndex + 1,
+              count: steps.length,
+              label: t(`queue.step.${active.id}`)
+            })
+          : ''
 
   const meta: string[] = []
   if (job.bytesTotal && job.bytesTotal > 0) {

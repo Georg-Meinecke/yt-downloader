@@ -15,12 +15,14 @@ import { resolveBinaries, binaryPaths, repairBinaries } from './binaries'
 import { toolFile } from './platform'
 import { SettingsStore, themeBackground } from './settings'
 import { HistoryStore } from './history'
+import { ArchiveStore } from './archive'
 import { DownloadManager } from './manager'
 import { ConvertManager } from './converter'
 import { AppUpdater } from './updater'
 import { probeMedia } from './ffprobe'
 import { fetchVideoInfo, runYtDlp } from './ytdlp'
 import { translate } from '../shared/i18n'
+import { profileFromSettings } from '../shared/profile'
 import type {
   AppState,
   BinInfo,
@@ -42,6 +44,7 @@ import type {
 let mainWindow: BrowserWindow | null = null
 let settingsStore: SettingsStore
 let historyStore: HistoryStore
+let archiveStore: ArchiveStore
 let manager: DownloadManager
 let converter: ConvertManager
 let updater: AppUpdater
@@ -80,7 +83,7 @@ function windowIcon (): string | undefined {
 }
 
 function currentLanguage (): Language {
-  return settingsStore?.get().language ?? 'de'
+  return settingsStore?.get().language ?? 'en'
 }
 
 function windowBackground (): string {
@@ -170,8 +173,9 @@ function localizeThrown (err: unknown): Error {
 }
 
 function broadcastQueue (jobs: Job[]): void {
+  const paused = manager.isQueuePaused()
   for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send('queue:update', jobs)
+    if (!win.isDestroyed()) win.webContents.send('queue:update', jobs, paused)
   }
 }
 
@@ -203,7 +207,8 @@ function getState (): AppState {
     convertJobs: converter.list(),
     bins,
     version: app.getVersion(),
-    update: updater.getState()
+    update: updater.getState(),
+    queuePaused: manager.isQueuePaused()
   }
 }
 
@@ -259,8 +264,27 @@ function registerIpc (): void {
   })
 
   ipcMain.handle('download:cancel', (_event, id: string): void => manager.cancel(id))
+  ipcMain.handle('download:pause', (_event, id: string): void => manager.pause(id))
+  ipcMain.handle('download:resume', (_event, id: string): void => manager.resume(id))
+  ipcMain.handle('download:pause-all', (): void => manager.pauseAll())
+  ipcMain.handle('download:resume-all', (): void => manager.resumeAll())
   ipcMain.handle('download:retry', (_event, id: string): void => manager.retry(id))
   ipcMain.handle('download:remove', (_event, id: string): void => manager.remove(id))
+  ipcMain.handle('download:log', (_event, id: string): string => manager.getLog(id))
+
+  ipcMain.handle('archive:check', (_event, reqs: DownloadRequest[]): string[] => {
+    // Ohne Profil-Schnappschuss wuerde die Audio-Art (Bitrate) nicht zum
+    // spaeteren Archiveintrag passen - deshalb hier denselben Schnappschuss
+    // wie beim Einreihen verwenden.
+    const current = settingsStore.get()
+    const snapshot = profileFromSettings(current)
+    return archiveStore.check(
+      Array.isArray(reqs)
+        ? reqs.map((req) => (req.profile ? req : { ...req, profile: snapshot }))
+        : []
+    )
+  })
+  ipcMain.handle('archive:clear', (): void => archiveStore.clear())
 
   ipcMain.handle('history:clear', (): void => {
     historyStore.clear()
@@ -495,16 +519,20 @@ app.whenReady().then(() => {
   settingsStore = new SettingsStore()
   settingsStore.ensureOutDir()
   historyStore = new HistoryStore()
+  archiveStore = new ArchiveStore()
   cleanupBundleTempDirs()
 
   manager = new DownloadManager(
     () => settingsStore.get(),
     () => binaryPaths(bins),
     (job) => {
+      // Archiv immer pflegen - auch wenn der sichtbare Verlauf aus ist.
+      archiveStore.add(job.request)
       if (!settingsStore.get().saveHistory) return
       historyStore.add(job)
       broadcastHistory()
-    }
+    },
+    path.join(app.getPath('userData'), 'logs')
   )
   manager.on('update', (jobs: Job[]) => {
     broadcastQueue(jobs)

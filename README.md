@@ -65,7 +65,7 @@ Grab the latest build for your system from the
 | **Video only** | MP4 (H.264 preferred) or WebM – no audio track |
 | **Audio only** | MP3 (128–320 kbps selectable), M4A, WAV or FLAC |
 | **Video + Audio** | **MKV** with separate video/audio streams (no re-encoding) or MP4 (H.264/AAC) |
-| **Download everything** | Video, audio, video+audio, subtitles (DE/EN) and thumbnail – fetched **once**, the video and audio files are then derived locally |
+| **Download everything** | Video, audio, video+audio, subtitles (any language) and thumbnail – fetched **once**, the video and audio files are then derived locally |
 
 In the combined mode the audio stays its own stream inside the container, so you can edit it
 independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …).
@@ -74,10 +74,23 @@ independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …
   upload date) plus a full detail grid: date/duration, exact counts, channel with subscriber
   count and link, category, language, resolution/FPS/bitrate, access status, age restriction,
   live status, tags and description – with a like/dislike bar and “open in browser”.
-- **Playlists:** analyse a whole playlist and queue every video, or just the first one.
-- **Subtitles:** optional German and/or English `.srt` next to the video (including
-  auto-generated tracks). If a subtitle download fails (e.g. HTTP 429) the rest is fetched
-  automatically without subtitles.
+- **Playlists:** analyse a whole playlist and queue every video, just the first one, or
+  pick individual videos with the playlist picker.
+- **Batch links:** paste any number of links (one per line, separated by commas or
+  spaces). Duplicate videos – even with different tracking parameters – are queued once.
+- **Pause & resume:** pause single jobs or the whole queue and continue later; partial
+  files are kept and resumed with `--continue`.
+- **Presets / Smart Mode:** five built-in presets (Video 1080p MP4, Video best quality,
+  Audio MP3 320, Audio FLAC, Archive MKV) plus your own saved presets apply mode, format
+  and the full option profile in one click.
+- **Download archive:** remembers which video was already downloaded in which output
+  kind and skips duplicates automatically (configurable, with a clear button).
+- **Subtitles:** any language codes (e.g. `de, en, es, pt-br`) as `.srt` next to the
+  video, optionally including auto-generated tracks and/or embedded into the video. If a
+  subtitle download fails (e.g. HTTP 429) the rest is fetched automatically without
+  subtitles.
+- **Job log:** the log button on active and finished jobs shows the full `yt-dlp`/FFmpeg
+  output (also stored in `<app data>/logs/<id>.log`).
 - **Thumbnail:** optional embedded cover (audio) and/or separate image file (JPG/PNG/WebP).
 - **Advanced options** (collapsible under the download bar): preferred codec
   (H.264/VP9/AV1), frame-rate cap (30/60 fps), audio bitrate (128–320 kbps),
@@ -104,8 +117,8 @@ independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …
   presets (CRF 18/23/28), resolution, audio bitrate, metadata and a batch queue. Images can
   be converted between each other, and a still frame can be extracted from a video.
 - **Appearance:** dark, light, AMOLED or system – plus five accent colours. Language
-  (English/German) and theme apply immediately. The app’s own icon shows in the window,
-  taskbar/Dock, Alt-Tab and shortcuts.
+  (English/German) and theme apply immediately; new installations start in English. The
+  app’s own icon shows in the window, taskbar/Dock, Alt-Tab and shortcuts.
 - **Tools:** yt-dlp update button, update check (max once per 24 h), open data folder,
   reset settings.
 - **App updates:** the installed version checks `latest.json` (GitHub releases by
@@ -238,7 +251,7 @@ installation opens the release page.
   everything” files from a single download (`ffmpeg.ts`), tool discovery/repair
   (`binaries.ts`), platform mapping and tool sources (`platform.ts`),
   child-process helpers (`proc.ts`), dependency-free ZIP reader (`unzip.ts`),
-  updater (`updater.ts`), settings/history stores, Return-YouTube-Dislike client
+  updater (`updater.ts`), settings/history/archive stores, Return-YouTube-Dislike client
   (`ryd.ts`).
 - `src/renderer` – React UI (queue with the progress graphic, converter, settings, i18n).
 - `src/renderer/src/api` – API adapter: `electron.ts` wraps the preload/IPC bridge,
@@ -246,9 +259,11 @@ installation opens the release page.
   `localStorage` settings); `index.ts` picks one at runtime, so the UI code is
   identical in both apps.
 - `src/shared` – shared types, the German/English translation table, the yt-dlp
-  format selector, the download-option defaults/validation and the option
-  builder (`args.ts`) that keeps desktop downloads and the web command
-  identical (`npm run check:args` asserts this with 62 checks).
+  format selector, the download-option defaults/validation, the option builder
+  (`args.ts`) that keeps desktop downloads and the web command identical, plus URL
+  parsing/batch helpers (`url.ts`), archive keys/kinds (`archive.ts`) and
+  preset/profile helpers (`profile.ts`) (`npm run check:args` asserts this with
+  100 checks).
 - `scripts` – binary fetcher (per platform), icon generator (ICO/PNG/ICNS),
   release builder and feed assembler.
 - `vite.web.config.mts` – standalone web build (`npm run build:web`) that the

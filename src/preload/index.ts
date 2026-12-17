@@ -8,8 +8,15 @@ const api: Api = {
   addDownloads: (reqs) => ipcRenderer.invoke('download:add-many', reqs),
   addBundles: (reqs) => ipcRenderer.invoke('download:add-bundles', reqs),
   cancel: (id) => ipcRenderer.invoke('download:cancel', id),
+  pause: (id) => ipcRenderer.invoke('download:pause', id),
+  resume: (id) => ipcRenderer.invoke('download:resume', id),
+  pauseAll: () => ipcRenderer.invoke('download:pause-all'),
+  resumeAll: () => ipcRenderer.invoke('download:resume-all'),
   retry: (id) => ipcRenderer.invoke('download:retry', id),
   remove: (id) => ipcRenderer.invoke('download:remove', id),
+  getLog: (id) => ipcRenderer.invoke('download:log', id),
+  checkArchive: (reqs) => ipcRenderer.invoke('archive:check', reqs),
+  clearArchive: () => ipcRenderer.invoke('archive:clear'),
   clearHistory: () => ipcRenderer.invoke('history:clear'),
   removeHistory: (id) => ipcRenderer.invoke('history:remove', id),
   updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
@@ -31,8 +38,9 @@ const api: Api = {
   installAppUpdate: () => ipcRenderer.invoke('update:install'),
   openUpdateDir: () => ipcRenderer.invoke('update:open-dir'),
   getPathForFile: (file) => webUtils.getPathForFile(file as File),
-  onQueue: (cb: (jobs: Job[]) => void) => {
-    const listener = (_event: unknown, jobs: Job[]): void => cb(jobs)
+  onQueue: (cb) => {
+    const listener = (_event: unknown, jobs: Job[], queuePaused: boolean): void =>
+      cb(jobs, Boolean(queuePaused))
     ipcRenderer.on('queue:update', listener)
     return () => ipcRenderer.removeListener('queue:update', listener)
   },

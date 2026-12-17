@@ -17,8 +17,19 @@ import { fileURLToPath } from 'node:url'
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const entries = ['command.ts', 'args.ts', 'format.ts', 'types.ts', 'download-options.ts']
+const entries = [
+  'command.ts',
+  'args.ts',
+  'format.ts',
+  'types.ts',
+  'download-options.ts',
+  'profile.ts',
+  'archive.ts',
+  'url.ts'
+]
 const outDir = mkdtempSync(path.join(os.tmpdir(), 'yt-args-'))
+// Main-process builder (uses buildDownloadArgs for the resume flags).
+const mainOutDir = mkdtempSync(path.join(os.tmpdir(), 'yt-main-'))
 
 let failed = 0
 let passed = 0
@@ -65,10 +76,26 @@ try {
     ].join(' '),
     { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], shell: true }
   )
+  execSync(
+    [
+      'npx tsc',
+      'src/main/ytdlp.ts',
+      '--ignoreConfig',
+      '--outDir', `"${mainOutDir}"`,
+      '--module commonjs',
+      '--target es2022',
+      '--esModuleInterop',
+      '--skipLibCheck',
+      '--strict',
+      '--types', 'node'
+    ].join(' '),
+    { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], shell: true }
+  )
 } catch (err) {
   console.error(String(err.stdout ?? ''))
   console.error(String(err.stderr ?? err.message))
   rmSync(outDir, { recursive: true, force: true })
+  rmSync(mainOutDir, { recursive: true, force: true })
   process.exit(1)
 }
 
@@ -83,14 +110,35 @@ const {
   subtitleLanguages
 } = require(path.join(outDir, 'args.js'))
 const { formatSelector } = require(path.join(outDir, 'format.js'))
-const { sanitizeDownloadOptions, migrateDownloadOptions, DOWNLOAD_OPTION_DEFAULTS } = require(
-  path.join(outDir, 'download-options.js')
+const {
+  sanitizeDownloadOptions,
+  migrateDownloadOptions,
+  DOWNLOAD_OPTION_DEFAULTS,
+  SETTINGS_REV
+} = require(path.join(outDir, 'download-options.js'))
+const { archiveToken, archiveEntry, archivedTokens, archiveKind } = require(
+  path.join(outDir, 'archive.js')
 )
+const { canonicalUrlKey, parseUrlList } = require(path.join(outDir, 'url.js'))
+const {
+  profileFromSettings,
+  sanitizePresets,
+  sanitizeSubtitleLangs,
+  builtinPresets,
+  allPresets,
+  presetMatches
+} = require(path.join(outDir, 'profile.js'))
+const { buildDownloadArgs } = require(path.join(mainOutDir, 'main', 'ytdlp.js'))
 
 const settings = {
   filenameTemplate: '%(title)s [%(id)s].%(ext)s',
   cookiesBrowser: 'chrome',
-  subtitles: 'de',
+  embedMeta: true,
+  embedThumbnail: false,
+  saveThumbnail: false,
+  thumbnailFormat: 'jpg',
+  subtitleLangs: ['de', 'de-de'],
+  includeAutoSubs: true,
   audioBitrate: 192,
   videoCodec: 'auto',
   maxFps: 0,
@@ -174,9 +222,8 @@ check('ungültige Zeit', sectionArg('später', ''), null)
 check('Zeitprüfung gültig', isValidTime(' 1:02:03 '), true)
 check('Zeitprüfung ungültig', isValidTime('1:2:3:4'), false)
 
-check('Untertitel beider Sprachen', subtitleLanguages('both'), 'de,de-DE,en,en-US')
-check('Untertitel Deutsch', subtitleLanguages('de'), 'de,de-DE')
-check('Untertitel Englisch', subtitleLanguages('en'), 'en,en-US')
+check('Untertitel-Sprachenliste', subtitleLanguages(['de', 'en', 'pt-br']), 'de,en,pt-br')
+check('Untertitel-Sprachen leer', subtitleLanguages([]), '')
 
 check(
   'Argumente mit Anführungszeichen',
@@ -340,13 +387,13 @@ check(
 )
 check(
   'Migration: bereits migriert bleibt',
-  migrateDownloadOptions({ concurrentFragments: 1, settingsRev: 2 }, { concurrentFragments: 1 })
+  migrateDownloadOptions({ concurrentFragments: 1, settingsRev: SETTINGS_REV }, { concurrentFragments: 1 })
     .concurrentFragments,
   1
 )
 check(
   'Migration: bewusst gewählte 4 bleibt',
-  migrateDownloadOptions({ concurrentFragments: 4, settingsRev: 2 }, { concurrentFragments: 4 })
+  migrateDownloadOptions({ concurrentFragments: 4, settingsRev: SETTINGS_REV }, { concurrentFragments: 4 })
     .concurrentFragments,
   4
 )
@@ -356,7 +403,176 @@ check(
   8
 )
 
+/* ---------------- Untertitel-Sprachen & Migration (1.10.0) ---------------- */
+
+check('Standard-Untertitel leer', DOWNLOAD_OPTION_DEFAULTS.subtitleLangs, [])
+check('Standard includeAutoSubs', DOWNLOAD_OPTION_DEFAULTS.includeAutoSubs, true)
+check(
+  'Migration Rev 3: de → de, de-de',
+  migrateDownloadOptions({ subtitles: 'de', settingsRev: 2 }, { subtitleLangs: [] }).subtitleLangs,
+  ['de', 'de-de']
+)
+check(
+  'Migration Rev 3: en → en, en-us',
+  migrateDownloadOptions({ subtitles: 'en', settingsRev: 2 }, { subtitleLangs: [] }).subtitleLangs,
+  ['en', 'en-us']
+)
+check(
+  'Migration Rev 3: both → 4 Codes',
+  migrateDownloadOptions({ subtitles: 'both', settingsRev: 2 }, { subtitleLangs: [] }).subtitleLangs,
+  ['de', 'de-de', 'en', 'en-us']
+)
+check(
+  'Migration Rev 3: none → leer',
+  migrateDownloadOptions({ subtitles: 'none', settingsRev: 2 }, { subtitleLangs: ['de'] })
+    .subtitleLangs,
+  []
+)
+check(
+  'Migration Rev 3: bereits migriert bleibt',
+  migrateDownloadOptions({ subtitleLangs: ['es'], settingsRev: 3 }, { subtitleLangs: ['es'] })
+    .subtitleLangs,
+  ['es']
+)
+check(
+  'Untertitel-Codes bereinigt',
+  sanitizeDownloadOptions(
+    { subtitleLangs: ['DE', 'kein code', 'pt-br', 'de', 7] },
+    { ...settings, ...DOWNLOAD_OPTION_DEFAULTS }
+  ).subtitleLangs,
+  ['de', 'pt-br']
+)
+const autoOff = buildOptionArgs(request, { ...settings, includeAutoSubs: false })
+ok('ohne Auto-Untertitel kein --write-auto-subs', !autoOff.includes('--write-auto-subs'))
+ok('mit Auto-Untertiteln --write-auto-subs', optionArgs.includes('--write-auto-subs'))
+ok(
+  'Untertitel-Sprachen in den Argumenten',
+  optionArgs[optionArgs.indexOf('--sub-langs') + 1] === 'de,de-de'
+)
+const noSubs = buildOptionArgs(request, { ...settings, subtitleLangs: [] })
+ok('keine Sprachen → keine Untertitel-Flags', !noSubs.includes('--write-subs'))
+check('sanitizeSubtitleLangs begrenzt', sanitizeSubtitleLangs(['de', 'de']), ['de'])
+
+/* ---------------- URL-Helfer (Batch & Archiv) ---------------- */
+
+check('yt:watch-Kurzform', canonicalUrlKey('https://youtu.be/dQw4w9WgXcQ?si=abc'), 'yt:dQw4w9WgXcQ')
+check(
+  'yt:watch mit Tracking-Parametern gleich',
+  canonicalUrlKey('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10s&feature=share'),
+  'yt:dQw4w9WgXcQ'
+)
+check(
+  'Nicht-YouTube ohne Tracking',
+  canonicalUrlKey('https://www.example.com/video?id=5&utm_source=x'),
+  'url:example.com/video?id=5'
+)
+check(
+  'Batch-Liste: Zeilen, Komma, ohne Protokoll, dedupliziert',
+  parseUrlList(
+    'https://youtu.be/dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ, youtu.be/abcdefghijk\nkein link'
+  ),
+  ['https://youtu.be/dQw4w9WgXcQ', 'https://youtu.be/abcdefghijk']
+)
+
+/* ---------------- Download-Archiv ---------------- */
+
+const videoReq = { ...request, mode: 'video', videoContainer: 'mp4', quality: 1080 }
+const audioReq = {
+  ...request,
+  mode: 'audio',
+  audioFormat: 'mp3',
+  profile: { audioBitrate: 320 }
+}
+const bundleReq = {
+  ...request,
+  bundle: { zip: true, thumbnailFormat: 'jpg' }
+}
+check('Archiv-Art Video', archiveKind(videoReq), 'video:mp4:1080')
+check('Archiv-Art Audio mit Bitrate', archiveKind(audioReq), 'audio:mp3:320')
+check('Archiv-Art Bundle', archiveKind(bundleReq), 'bundle:zip')
+check(
+  'Archiv-Token Video',
+  archiveToken(videoReq),
+  'yt:dQw4w9WgXcQ|video:mp4:1080'
+)
+const archiveEntries = [archiveEntry(videoReq), archiveEntry(bundleReq)].filter(Boolean)
+check(
+  'Archiv: gleiche Art vorhanden',
+  archivedTokens(archiveEntries, [videoReq]),
+  ['yt:dQw4w9WgXcQ|video:mp4:1080']
+)
+check(
+  'Archiv: andere Art blockiert nicht',
+  archivedTokens(archiveEntries, [audioReq]),
+  []
+)
+check(
+  'Archiv: doppelte Anfragen einmal',
+  archivedTokens(archiveEntries, [videoReq, videoReq]),
+  ['yt:dQw4w9WgXcQ|video:mp4:1080']
+)
+
+/* ---------------- Presets (Smart Mode) ---------------- */
+
+const presets = builtinPresets()
+check('fünf Built-in-Presets', presets.length, 5)
+ok('Built-ins haben i18n-Schlüssel', presets.every((preset) => Boolean(preset.nameKey)))
+ok(
+  'Built-in-IDs eindeutig',
+  new Set(presets.map((preset) => preset.id)).size === presets.length
+)
+const cleanedPresets = sanitizePresets([
+  { id: 'custom-1', name: '  Mein Test  ', mode: 'audio', quality: 99999, profile: { subtitleLangs: ['es'] } },
+  { id: 'custom-1', name: 'Doppelt', mode: 'video' },
+  { id: 'x', name: '   ' }
+])
+check('Presets bereinigt', cleanedPresets.length, 1)
+check('Preset-Name getrimmt', cleanedPresets[0].name, 'Mein Test')
+check('Preset-Qualität begrenzt', cleanedPresets[0].quality, 4320)
+check('Preset-Profil Untertitel', cleanedPresets[0].profile.subtitleLangs, ['es'])
+const snapshot = profileFromSettings(settings)
+check('Profil-Schnappschuss Untertitel', snapshot.subtitleLangs, ['de', 'de-de'])
+check('Profil-Schnappschuss Bitrate', snapshot.audioBitrate, 192)
+const uiMatch = {
+  mode: 'video',
+  quality: 1080,
+  videoContainer: 'mp4',
+  audioFormat: 'mp3',
+  bothContainer: 'mkv',
+  embedThumbnail: false,
+  zip: false
+}
+const builtinVideo = presets.find((preset) => preset.id === 'builtin-video-1080')
+ok('Preset passt zur Auswahl', presetMatches(builtinVideo, uiMatch, builtinVideo.profile))
+ok(
+  'Preset passt nicht bei anderer Qualität',
+  !presetMatches(builtinVideo, { ...uiMatch, quality: 720 }, builtinVideo.profile)
+)
+check('allPresets: Built-ins zuerst', allPresets(cleanedPresets).length, 6)
+
+/* ---------------- Pause/Fortsetzen-Argumente ---------------- */
+
+const fakeBins = {
+  ytDlp: 'yt-dlp',
+  ffmpeg: 'ffmpeg',
+  ffprobe: 'ffprobe',
+  deno: 'deno-not-there',
+  binDir: outDir
+}
+const freshArgs = buildDownloadArgs(request, outDir, fakeBins, settings)
+ok(
+  'frischer Download überschreibt',
+  freshArgs.includes('--force-overwrites') && !freshArgs.includes('--continue')
+)
+ok('Download-Argumente protokollieren (--no-quiet)', freshArgs.includes('--no-quiet'))
+const resumeArgs = buildDownloadArgs(request, outDir, fakeBins, settings, undefined, true)
+ok(
+  'Fortsetzen lädt weiter statt zu überschreiben',
+  resumeArgs.includes('--continue') && !resumeArgs.includes('--force-overwrites')
+)
+
 rmSync(outDir, { recursive: true, force: true })
+rmSync(mainOutDir, { recursive: true, force: true })
 
 console.log(`check-args: ${passed} Prüfungen bestanden, ${failed} fehlgeschlagen.`)
 process.exit(failed === 0 ? 0 : 1)

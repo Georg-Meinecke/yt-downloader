@@ -9,7 +9,9 @@ import type {
   Job,
   Language,
   Mode,
+  PlaylistEntry,
   PlaylistMode,
+  Preset,
   RepairProgress,
   Settings,
   ThumbnailFormat,
@@ -20,6 +22,8 @@ import type {
 } from '../../shared/types'
 import { buildYtDlpCommand } from '../../shared/command'
 import { DOWNLOAD_OPTION_DEFAULTS } from '../../shared/download-options'
+import { archiveToken } from '../../shared/archive'
+import { profileFromSettings } from '../../shared/profile'
 import { api, isWeb } from './api'
 import { createT } from '../../shared/i18n'
 import { I18nContext } from './i18n'
@@ -37,8 +41,11 @@ import {
   IconFolder,
   IconGear,
   IconLayers,
+  IconList,
   IconMusic,
   IconPaste,
+  IconPause,
+  IconPlay,
   IconRefresh,
   IconTag,
   IconThumbDown,
@@ -51,6 +58,10 @@ import { AdvancedOptions, type SectionRange } from './components/AdvancedOptions
 import { SettingsModal, type SettingsTab } from './components/SettingsModal'
 import { ConverterPage } from './components/ConverterPage'
 import { WebCta, WebGuide } from './components/WebGuide'
+import { PresetBar } from './components/PresetBar'
+import { BatchDialog } from './components/BatchDialog'
+import { PlaylistPicker } from './components/PlaylistPicker'
+import { LogModal } from './components/LogModal'
 
 type View = 'download' | 'convert'
 type QueueTab = 'active' | 'history'
@@ -121,6 +132,7 @@ export default function App (): ReactNode {
   const [update, setUpdate] = useState<UpdateState | null>(null)
   const [repairing, setRepairing] = useState(false)
   const [repairProgress, setRepairProgress] = useState<RepairProgress | null>(null)
+  const [queuePaused, setQueuePaused] = useState(false)
 
   const [view, setView] = useState<View>('download')
   const [queueTab, setQueueTab] = useState<QueueTab>('active')
@@ -149,10 +161,15 @@ export default function App (): ReactNode {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance')
   const [everythingOpen, setEverythingOpen] = useState(false)
   const [everythingFormat, setEverythingFormat] = useState<ThumbnailFormat>('jpg')
+  const [batchOpen, setBatchOpen] = useState(false)
+  const [picker, setPicker] = useState<{ intent: 'download' | 'everything'; zip?: boolean } | null>(null)
+  const [pickerBusy, setPickerBusy] = useState(false)
+  const [logJob, setLogJob] = useState<Job | null>(null)
+  const [logText, setLogText] = useState('')
   const [webCtaOpen, setWebCtaOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
-  const lang = settings?.language ?? 'de'
+  const lang = settings?.language ?? 'en'
   const t = useMemo(() => createT(lang), [lang])
 
   const applyState = (state: AppState): void => {
@@ -162,6 +179,7 @@ export default function App (): ReactNode {
     setHistory(state.history)
     setConvertJobs(state.convertJobs)
     setUpdate(state.update)
+    setQueuePaused(state.queuePaused)
     setMode(state.settings.defaultMode)
     setQuality(state.settings.defaultQuality)
     setEmbedThumbnail(state.settings.embedThumbnail)
@@ -176,6 +194,7 @@ export default function App (): ReactNode {
     setHistory(state.history)
     setConvertJobs(state.convertJobs)
     setUpdate(state.update)
+    setQueuePaused(state.queuePaused)
   }
 
   useEffect(() => {
@@ -183,7 +202,10 @@ export default function App (): ReactNode {
     api.getState().then((state) => {
       if (alive) applyState(state)
     })
-    const offQueue = api.onQueue(setJobs)
+    const offQueue = api.onQueue((nextJobs, paused) => {
+      setJobs(nextJobs)
+      setQueuePaused(paused)
+    })
     const offHistory = api.onHistory(setHistory)
     const offConvert = api.onConvertQueue(setConvertJobs)
     const offToast = api.onToast(setToast)
@@ -286,14 +308,50 @@ export default function App (): ReactNode {
     setSettings(updated)
   }
 
-  const startDownload = async (): Promise<void> => {
-    if (!info || !settings) return
-    // Die Web-Version kann nicht herunterladen – sie zeigt den fertigen Befehl.
-    if (isWeb) {
-      setWebCtaOpen(true)
+  /* ---------------- Anfragen, Archiv und Presets ---------------- */
+
+  const filterArchived = async (
+    requests: DownloadRequest[]
+  ): Promise<{ kept: DownloadRequest[]; skipped: number }> => {
+    if (!settings?.skipDownloaded || requests.length === 0) {
+      return { kept: requests, skipped: 0 }
+    }
+    try {
+      const tokens = await api.checkArchive(requests)
+      if (tokens.length === 0) return { kept: requests, skipped: 0 }
+      const archived = new Set(tokens)
+      const kept = requests.filter((request) => !archived.has(archiveToken(request)))
+      return { kept, skipped: requests.length - kept.length }
+    } catch {
+      return { kept: requests, skipped: 0 }
+    }
+  }
+
+  const queueRequests = async (
+    requests: DownloadRequest[],
+    add: (reqs: DownloadRequest[]) => Promise<unknown>
+  ): Promise<void> => {
+    if (requests.length === 0) return
+    const { kept, skipped } = await filterArchived(requests)
+    if (kept.length === 0) {
+      setToast(t('archive.skippedAll', { count: skipped }))
       return
     }
-    const base = {
+    await add(kept)
+    setToast(
+      skipped > 0
+        ? t('app.toastAddedSkipped', { count: kept.length, skipped })
+        : kept.length > 1
+          ? t('app.toastAddedMany', { count: kept.length })
+          : t('app.toastAdded')
+    )
+    setQueueTab('active')
+  }
+
+  /** Gemeinsame Basisfelder eines Auftrags inkl. Options-Schnappschuss. */
+  const requestBase = (): Omit<DownloadRequest, 'url' | 'title'> => {
+    if (!settings) throw new Error('settings missing')
+    return {
       mode,
       quality,
       videoContainer,
@@ -304,87 +362,208 @@ export default function App (): ReactNode {
       saveThumbnail: settings.saveThumbnail,
       thumbnailFormat: settings.thumbnailFormat,
       zip: settings.zipDownloads,
+      profile: profileFromSettings(settings),
       sectionStart: section.start.trim() || undefined,
       sectionEnd: section.end.trim() || undefined
     }
-    const entries = info.entries && info.entries.length > 1 ? info.entries : null
-    const requests: DownloadRequest[] = entries
-      ? entries.map((entry) => ({
-          ...base,
-          url: entry.url,
-          title: entry.title,
-          videoId: entry.id,
-          thumbnail: entry.thumbnail,
-          playlistTitle: info.playlistTitle
-        }))
-      : [{
-          ...base,
-          url: info.webpageUrl || url,
-          title: info.title,
-          videoId: info.id,
-          thumbnail: info.thumbnail
-        }]
+  }
 
+  const buildRequests = (
+    source: VideoInfo,
+    entries: PlaylistEntry[] | null
+  ): DownloadRequest[] => {
+    const base = requestBase()
+    if (entries && entries.length > 0) {
+      return entries.map((entry) => ({
+        ...base,
+        url: entry.url,
+        title: entry.title,
+        videoId: entry.id,
+        thumbnail: entry.thumbnail,
+        playlistTitle: source.playlistTitle
+      }))
+    }
+    return [{
+      ...base,
+      url: source.webpageUrl || url,
+      title: source.title,
+      videoId: source.id,
+      thumbnail: source.thumbnail
+    }]
+  }
+
+  const buildEverythingRequests = (
+    source: VideoInfo,
+    entries: PlaylistEntry[] | null,
+    zip: boolean
+  ): DownloadRequest[] => {
+    const base = {
+      ...requestBase(),
+      saveThumbnail: true,
+      thumbnailFormat: everythingFormat,
+      bundle: { zip, thumbnailFormat: everythingFormat }
+    }
+    if (entries && entries.length > 0) {
+      return entries.map((entry) => ({
+        ...base,
+        url: entry.url,
+        title: entry.title,
+        videoId: entry.id,
+        thumbnail: entry.thumbnail,
+        playlistTitle: source.playlistTitle
+      }))
+    }
+    return [{
+      ...base,
+      url: source.webpageUrl || url,
+      title: source.title,
+      videoId: source.id,
+      thumbnail: source.thumbnail
+    }]
+  }
+
+  const startDownload = async (): Promise<void> => {
+    if (!info || !settings) return
+    // Die Web-Version kann nicht herunterladen – sie zeigt den fertigen Befehl.
+    if (isWeb) {
+      setWebCtaOpen(true)
+      return
+    }
+    if (info.entries && info.entries.length > 1) {
+      setPicker({ intent: 'download' })
+      return
+    }
     try {
-      await api.addDownloads(requests)
-      setToast(
-        requests.length > 1
-          ? t('app.toastAddedMany', { count: requests.length })
-          : t('app.toastAdded')
-      )
-      setQueueTab('active')
+      await queueRequests(buildRequests(info, null), (reqs) => api.addDownloads(reqs))
     } catch (err) {
       setError(errorMessage(err))
     }
   }
 
+  const confirmPicker = async (ids: string[]): Promise<void> => {
+    if (!info || !picker) return
+    const list = (info.entries ?? []).filter((entry) => ids.includes(entry.id))
+    if (list.length === 0) return
+    setPickerBusy(true)
+    try {
+      if (picker.intent === 'everything') {
+        const zip = Boolean(picker.zip)
+        await queueRequests(
+          buildEverythingRequests(info, list, zip),
+          (reqs) => api.addBundles(reqs)
+        )
+        if (settings && everythingFormat !== settings.thumbnailFormat) {
+          void updateSettings({ thumbnailFormat: everythingFormat })
+        }
+      } else {
+        await queueRequests(buildRequests(info, list), (reqs) => api.addDownloads(reqs))
+      }
+      setPicker(null)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setPickerBusy(false)
+    }
+  }
+
   const startEverything = async (zip: boolean): Promise<void> => {
     if (!info || !settings) return
-    const base = {
+    if (info.entries && info.entries.length > 1) {
+      setEverythingOpen(false)
+      setPicker({ intent: 'everything', zip })
+      return
+    }
+    try {
+      await queueRequests(
+        buildEverythingRequests(info, null, zip),
+        (reqs) => api.addBundles(reqs)
+      )
+      setEverythingOpen(false)
+      void updateSettings({ thumbnailFormat: everythingFormat })
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  const runBatch = async (urls: string[]): Promise<void> => {
+    setBatchOpen(false)
+    if (!settings || urls.length === 0) return
+    const infos: Array<VideoInfo | null> = new Array(urls.length).fill(null)
+    let failed = 0
+    let cursor = 0
+    const worker = async (): Promise<void> => {
+      while (cursor < urls.length) {
+        const index = cursor
+        cursor += 1
+        try {
+          infos[index] = await api.fetchInfo(urls[index], 'single')
+        } catch {
+          failed += 1
+        }
+      }
+    }
+    setToast(t('batch.working', { count: urls.length }))
+    await Promise.all(Array.from({ length: Math.min(3, urls.length) }, () => worker()))
+    const requests: DownloadRequest[] = []
+    for (const item of infos) {
+      if (item) requests.push(...buildRequests(item, null))
+    }
+    try {
+      const { kept, skipped } = await filterArchived(requests)
+      if (kept.length > 0) await api.addDownloads(kept)
+      setQueueTab('active')
+      setToast(t('batch.done', { added: kept.length, skipped, failed }))
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  const applyPreset = async (preset: Preset): Promise<void> => {
+    setMode(preset.mode)
+    setQuality(preset.quality)
+    setVideoContainer(preset.videoContainer)
+    setAudioFormat(preset.audioFormat)
+    setBothContainer(preset.bothContainer)
+    setEmbedThumbnail(preset.embedThumbnail)
+    await updateSettings({ ...preset.profile, zipDownloads: preset.zip })
+  }
+
+  const savePreset = async (): Promise<void> => {
+    if (!settings) return
+    const raw = window.prompt(
+      t('preset.promptName'),
+      t('preset.defaultName', { n: settings.presets.length + 1 })
+    )
+    const name = raw?.trim()
+    if (!name) return
+    const preset: Preset = {
+      id: `custom-${Date.now().toString(36)}`,
+      name: name.slice(0, 40),
       mode,
       quality,
       videoContainer,
       audioFormat,
       bothContainer,
-      embedMeta: settings.embedMeta,
-      embedThumbnail: mode === 'audio' ? embedThumbnail : false,
-      saveThumbnail: true,
-      thumbnailFormat: everythingFormat,
-      bundle: { zip, thumbnailFormat: everythingFormat },
-      sectionStart: section.start.trim() || undefined,
-      sectionEnd: section.end.trim() || undefined
+      zip: settings.zipDownloads,
+      embedThumbnail,
+      profile: { ...profileFromSettings(settings), embedThumbnail }
     }
-    const entries = info.entries && info.entries.length > 1 ? info.entries : null
-    const requests: DownloadRequest[] = entries
-      ? entries.map((entry) => ({
-          ...base,
-          url: entry.url,
-          title: entry.title,
-          videoId: entry.id,
-          thumbnail: entry.thumbnail,
-          playlistTitle: info.playlistTitle
-        }))
-      : [{
-          ...base,
-          url: info.webpageUrl || url,
-          title: info.title,
-          videoId: info.id,
-          thumbnail: info.thumbnail
-        }]
+    await updateSettings({ presets: [...settings.presets, preset] })
+    setToast(t('preset.saved', { name: preset.name }))
+  }
 
-    try {
-      await api.addBundles(requests)
-      setEverythingOpen(false)
-      void updateSettings({ thumbnailFormat: everythingFormat })
-      setToast(
-        requests.length > 1
-          ? t('app.toastAddedMany', { count: requests.length })
-          : t('app.toastAdded')
-      )
-      setQueueTab('active')
-    } catch (err) {
-      setError(errorMessage(err))
-    }
+  const deletePreset = async (id: string): Promise<void> => {
+    if (!settings) return
+    await updateSettings({ presets: settings.presets.filter((preset) => preset.id !== id) })
+  }
+
+  const openLog = async (job: Job): Promise<void> => {
+    setLogJob(job)
+    setLogText(await api.getLog(job.id))
+  }
+
+  const refreshLog = async (): Promise<void> => {
+    if (logJob) setLogText(await api.getLog(logJob.id))
   }
 
   const outputHint = (): string => {
@@ -552,6 +731,12 @@ export default function App (): ReactNode {
         )
       : null
 
+  const runningCount = jobs.filter(
+    (job) =>
+      job.status === 'queued' || job.status === 'downloading' || job.status === 'processing'
+  ).length
+  const pausedCount = jobs.filter((job) => job.status === 'paused').length
+
   return (
     <I18nContext.Provider value={{ lang, t }}>
       <div
@@ -701,6 +886,16 @@ export default function App (): ReactNode {
                       <IconPaste size={17} />
                       {t('hero.paste')}
                     </button>
+                    {!isWeb && (
+                      <button
+                        className="ghost-btn"
+                        onClick={() => setBatchOpen(true)}
+                        title={t('tooltip.batch')}
+                      >
+                        <IconList size={17} />
+                        {t('hero.batch')}
+                      </button>
+                    )}
                     <button
                       className="primary-btn"
                       onClick={() => void analyze()}
@@ -847,6 +1042,14 @@ export default function App (): ReactNode {
                                   {t('info.playlistLoadAll')}
                                 </button>
                               )}
+                            {!isWeb && info.entries && info.entries.length > 1 && (
+                              <button
+                                className="link-btn"
+                                onClick={() => setPicker({ intent: 'download' })}
+                              >
+                                {t('info.playlistPick')}
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -940,6 +1143,22 @@ export default function App (): ReactNode {
                         </div>
                       </div>
                     )}
+
+                    <PresetBar
+                      settings={settings}
+                      ui={{
+                        mode,
+                        quality,
+                        videoContainer,
+                        audioFormat,
+                        bothContainer,
+                        embedThumbnail,
+                        zip: settings.zipDownloads
+                      }}
+                      onApply={(preset) => void applyPreset(preset)}
+                      onSave={() => void savePreset()}
+                      onDelete={(id) => void deletePreset(id)}
+                    />
 
                     <div className="mode-grid">
                       {MODES.map((id) => (
@@ -1152,6 +1371,16 @@ export default function App (): ReactNode {
                       </button>
                     </div>
                     <span className="queue-spacer" />
+                    {runningCount > 0 && !queuePaused && (
+                      <button className="link-btn" onClick={() => void api.pauseAll()}>
+                        <IconPause size={15} /> {t('queue.pauseAll')}
+                      </button>
+                    )}
+                    {(queuePaused || pausedCount > 0) && (
+                      <button className="link-btn" onClick={() => void api.resumeAll()}>
+                        <IconPlay size={15} /> {t('queue.resumeAll')}
+                      </button>
+                    )}
                     <button
                       className="link-btn"
                       onClick={() => void api.openPath(settings.outDir)}
@@ -1176,9 +1405,12 @@ export default function App (): ReactNode {
                                 key={job.id}
                                 job={job}
                                 onCancel={(id) => void api.cancel(id)}
+                                onPause={(id) => void api.pause(id)}
+                                onResume={(id) => void api.resume(id)}
                                 onRetry={(id) => void api.retry(id)}
                                 onRemove={(id) => void api.remove(id)}
                                 onShow={(path) => void api.showItem(path)}
+                                onLog={(target) => void openLog(target)}
                               />
                             ))}
                           </div>
@@ -1195,6 +1427,7 @@ export default function App (): ReactNode {
                                 job={job}
                                 onRemove={(id) => void api.removeHistory(id)}
                                 onShow={(path) => void api.showItem(path)}
+                                onLog={(target) => void openLog(target)}
                               />
                             ))}
                           </div>
@@ -1284,6 +1517,28 @@ export default function App (): ReactNode {
           </div>
         )}
 
+        {batchOpen && (
+          <BatchDialog onClose={() => setBatchOpen(false)} onSubmit={(urls) => runBatch(urls)} />
+        )}
+
+        {picker && info && info.entries && info.entries.length > 0 && (
+          <PlaylistPicker
+            entries={info.entries}
+            busy={pickerBusy}
+            onClose={() => setPicker(null)}
+            onConfirm={(ids) => confirmPicker(ids)}
+          />
+        )}
+
+        {logJob && (
+          <LogModal
+            job={logJob}
+            text={logText}
+            onRefresh={() => void refreshLog()}
+            onClose={() => setLogJob(null)}
+          />
+        )}
+
         {settingsOpen && update && (
           <SettingsModal
             settings={settings}
@@ -1291,12 +1546,23 @@ export default function App (): ReactNode {
             update={update}
             initialTab={settingsTab}
             onClose={() => setSettingsOpen(false)}
-            onSaved={(saved) => {
+            onSaved={(saved, reset) => {
               setSettings(saved)
-              setMode(saved.defaultMode)
-              setQuality(saved.defaultQuality)
-              setEmbedThumbnail(saved.embedThumbnail)
-              setEverythingFormat(saved.thumbnailFormat)
+              // Nur uebernehmen, was der Nutzer wirklich als Standard geaendert
+              // hat - sonst wuerde das Speichern z. B. von Untertiteln die
+              // gerade gewaehlte Preset-Auswahl (Modus/Qualitaet) zuruecksetzen.
+              if (reset || saved.defaultMode !== settings.defaultMode) {
+                setMode(saved.defaultMode)
+              }
+              if (reset || saved.defaultQuality !== settings.defaultQuality) {
+                setQuality(saved.defaultQuality)
+              }
+              if (reset || saved.embedThumbnail !== settings.embedThumbnail) {
+                setEmbedThumbnail(saved.embedThumbnail)
+              }
+              if (reset || saved.thumbnailFormat !== settings.thumbnailFormat) {
+                setEverythingFormat(saved.thumbnailFormat)
+              }
             }}
             onAppearance={updateSettings}
             onToast={setToast}

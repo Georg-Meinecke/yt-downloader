@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-17
+
+### Added
+
+- **Essential Pack – the most requested comfort features**, shared between the
+  desktop app and the web version wherever possible:
+  - **Batch links:** paste any number of links (one per line, separated by commas
+    or spaces). Duplicate videos – including tracking parameters such as `si` or
+    `utm_*` – are detected and only queued once; archived items are skipped.
+  - **Playlist picker:** when a playlist has more than one video, you can now
+    choose exactly which videos to queue instead of all-or-nothing.
+  - **Pause & resume:** pause individual jobs or the whole queue. The running
+    `yt-dlp` process tree is stopped and the partial files (`.part`, fragments)
+    are kept; resuming continues the download with `--continue` instead of
+    starting over. Jobs that never started simply start fresh.
+  - **Presets / Smart Mode:** five built-in presets (Video 1080p MP4, Video best
+    quality, Audio MP3 320, Audio FLAC, Archive MKV) plus your own saved presets.
+    Applying a preset sets mode, format and the complete option profile
+    (including subtitle languages) in one click; the selected profile is
+    snapshotted into every queued request.
+  - **Persistent download archive:** remembers which video was already downloaded
+    for which output kind (`video:mp4:1080`, `audio:mp3:320`, `bundle:zip`, …).
+    The same video in a different format is still allowed; duplicates of the same
+    kind are skipped automatically (toggle in settings, clear button included).
+  - **Free subtitle languages:** pick any language codes (e.g. `de, en, es,
+    pt-br`) instead of the old German/English/both choice, and decide separately
+    whether auto-generated captions are included.
+  - **Per-job log view:** a log button on active and finished jobs shows the full
+    `yt-dlp`/FFmpeg output; logs are also written to `<app data>/logs/<id>.log`.
+- **English is the new default language** for new installations and after
+  “Reset settings”. A stored German choice is kept.
+- `npm run check:args` grew to **100 assertions** (profiles, subtitle languages,
+  settings migration, URL/batch parsing, archive kinds, presets, pause/resume
+  arguments).
+
+### Changed
+
+- Subtitles are configured via `subtitleLangs` + `includeAutoSubs`; old settings
+  are migrated once (`settingsRev` 3: `none` → `[]`, `de` → `de, de-de`,
+  `en` → `en, en-us`, `both` → all four).
+- Download logs are no longer quiet: `--no-quiet` is passed so `yt-dlp` and
+  FFmpeg messages are captured while progress templates keep driving the queue.
+- Saving settings no longer resets a preset/mode that was just selected in the UI.
+
 ## [1.9.0] – 2026-12-15
 
 ### Added

@@ -264,3 +264,42 @@ export function IconStar ({ size, className }: { size?: number; className?: stri
     </Svg>
   )
 }
+
+export function IconPause ({ size, className }: { size?: number; className?: string }): ReactNode {
+  return (
+    <Svg size={size} className={className}>
+      <path d="M8 4v16" />
+      <path d="M16 4v16" />
+    </Svg>
+  )
+}
+
+export function IconPlay ({ size, className }: { size?: number; className?: string }): ReactNode {
+  return (
+    <Svg size={size} className={className}>
+      <path d="m7 4 13 8-13 8V4Z" />
+    </Svg>
+  )
+}
+
+export function IconList ({ size, className }: { size?: number; className?: string }): ReactNode {
+  return (
+    <Svg size={size} className={className}>
+      <path d="M8 6h13" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M3.5 6h.01" />
+      <path d="M3.5 12h.01" />
+      <path d="M3.5 18h.01" />
+    </Svg>
+  )
+}
+
+export function IconTerminal ({ size, className }: { size?: number; className?: string }): ReactNode {
+  return (
+    <Svg size={size} className={className}>
+      <path d="m5 7 5 5-5 5" />
+      <path d="M12 17h7" />
+    </Svg>
+  )
+}

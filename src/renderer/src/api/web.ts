@@ -5,6 +5,7 @@ import {
   migrateDownloadOptions,
   sanitizeDownloadOptions
 } from '../../../shared/download-options'
+import { sanitizePresets } from '../../../shared/profile'
 import type {
   Api,
   AppState,
@@ -34,7 +35,6 @@ const LANGUAGES: Language[] = ['de', 'en']
 const THEMES: ThemeName[] = ['dark', 'light', 'amoled', 'system']
 const ACCENTS: Settings['accent'][] = ['red', 'blue', 'violet', 'green', 'pink']
 const MODES: Settings['defaultMode'][] = ['video', 'audio', 'both']
-const SUBTITLES: Settings['subtitles'][] = ['none', 'de', 'en', 'both']
 const PLAYLIST: Settings['playlistMode'][] = ['single', 'all']
 const THUMBNAILS: Settings['thumbnailFormat'][] = ['jpg', 'png', 'webp']
 const CONVERT_QUALITIES: Settings['convertQuality'][] = ['high', 'balanced', 'small']
@@ -45,7 +45,8 @@ const CONVERT_TARGETS = [
 ] as const
 
 function detectLanguage (): Language {
-  return navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en'
+  // New installations start in English; a stored choice is kept by normalize().
+  return 'en'
 }
 
 function oneOf<T extends string> (value: unknown, allowed: readonly T[], fallback: T): T {
@@ -65,20 +66,17 @@ function defaults (): Settings {
     defaultQuality: 1080,
     filenameTemplate: '%(title)s [%(id)s].%(ext)s',
     cookiesBrowser: 'none',
-    embedMeta: true,
-    embedThumbnail: false,
-    saveThumbnail: false,
-    thumbnailFormat: 'jpg',
     zipDownloads: false,
     maxParallel: 2,
     notifyOnDone: false,
-    subtitles: 'none',
+    skipDownloaded: true,
+    presets: [],
     autoUpdateYtDlp: false,
     playlistMode: 'single',
     saveHistory: false,
     lastUpdateCheck: 0,
     convertOutDir: 'source',
-    convertSuffix: language === 'en' ? '_converted' : '_konvertiert',
+    convertSuffix: '_converted',
     convertQuality: 'balanced',
     convertOverwrite: false,
     convertTarget: 'mp4',
@@ -116,14 +114,11 @@ function normalize (raw: unknown): Settings {
         ? r.filenameTemplate
         : base.filenameTemplate,
     cookiesBrowser: oneOf(r.cookiesBrowser, COOKIES, base.cookiesBrowser),
-    embedMeta: bool('embedMeta', base.embedMeta),
-    embedThumbnail: bool('embedThumbnail', base.embedThumbnail),
-    saveThumbnail: bool('saveThumbnail', base.saveThumbnail),
-    thumbnailFormat: oneOf(r.thumbnailFormat, THUMBNAILS, base.thumbnailFormat),
     zipDownloads: bool('zipDownloads', base.zipDownloads),
     maxParallel: num('maxParallel', base.maxParallel, 1, 5),
     notifyOnDone: bool('notifyOnDone', base.notifyOnDone),
-    subtitles: oneOf(r.subtitles, SUBTITLES, base.subtitles),
+    skipDownloaded: bool('skipDownloaded', base.skipDownloaded),
+    presets: sanitizePresets(r.presets, base.presets),
     autoUpdateYtDlp: bool('autoUpdateYtDlp', base.autoUpdateYtDlp),
     playlistMode: oneOf(r.playlistMode, PLAYLIST, base.playlistMode),
     saveHistory: bool('saveHistory', base.saveHistory),
@@ -289,7 +284,8 @@ export const webApi: Api = {
       convertJobs: [],
       bins,
       version: VERSION,
-      update: updateState()
+      update: updateState(),
+      queuePaused: false
     }
   },
 
@@ -310,8 +306,20 @@ export const webApi: Api = {
   },
 
   async cancel (): Promise<void> {},
+  async pause (): Promise<void> {},
+  async resume (): Promise<void> {},
+  async pauseAll (): Promise<void> {},
+  async resumeAll (): Promise<void> {},
   async retry (): Promise<void> {},
   async remove (): Promise<void> {},
+  async getLog (): Promise<string> {
+    return ''
+  },
+  async checkArchive (): Promise<string[]> {
+    // Die Web-Version ldt nicht - es gibt auch nichts zu sperren.
+    return []
+  },
+  async clearArchive (): Promise<void> {},
   async clearHistory (): Promise<void> {},
   async removeHistory (): Promise<void> {},
 
@@ -381,7 +389,7 @@ export const webApi: Api = {
     return file instanceof File ? file.name : ''
   },
 
-  onQueue: queueEvents.on,
+  onQueue: (cb) => queueEvents.on((jobs) => cb(jobs, false)),
   onHistory: historyEvents.on,
   onConvertQueue: convertEvents.on,
   onToast: toastEvents.on,

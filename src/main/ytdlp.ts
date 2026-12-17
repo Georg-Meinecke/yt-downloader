@@ -74,7 +74,9 @@ export function buildDownloadArgs (
   outDir: string,
   bins: BinPaths,
   settings: Settings,
-  markerFile?: string
+  markerFile?: string,
+  /** true, wenn ein pausierter Download mit den Restdateien fortgesetzt wird. */
+  resume = false
 ): string[] {
   const args = [
     '--no-playlist',
@@ -82,7 +84,9 @@ export function buildDownloadArgs (
     '--newline',
     '--progress',
     '--no-mtime',
-    '--force-overwrites',
+    // Frische Downloads ueberschreiben alte Dateien. Beim Fortsetzen darf das
+    // nicht passieren, sonst wirft yt-dlp die `.part`-Reste weg.
+    ...(resume ? ['--continue'] : ['--force-overwrites']),
     '--windows-filenames',
     '--trim-filenames', '180',
     '--ffmpeg-location', bins.ffmpeg,
@@ -100,6 +104,9 @@ export function buildDownloadArgs (
   }
   // Als Fallback zusätzlich auf stdout (kann bei Nicht-ASCII unbrauchbar sein).
   args.push('--print', 'after_move:DLDONE|%(filepath)s')
+  // `--print` would force quiet mode and hide every yt-dlp/FFmpeg message in
+  // the job log (only progress would remain), so keep logging explicitly on.
+  args.push('--no-quiet')
 
   // Gemeinsame Optionen – identisch mit der Web-Version.
   args.push(...buildOptionArgs(req, settings))

@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/types'
 import { api, isWeb } from '../api'
 import { CONVERT_TARGETS, COOKIES_BROWSERS, FRAGMENT_VALUES, RATE_LIMITS } from '../../../shared/types'
+import { parseSubtitleLangs } from '../../../shared/download-options'
 import { useI18n } from '../i18n'
 import { ACCENT_COLORS } from '../theme'
 import { IconExternal, IconFolder, IconGear, IconRefresh, IconX } from './Icons'
@@ -24,7 +25,7 @@ interface SettingsModalProps {
   update: UpdateState
   initialTab?: SettingsTab
   onClose: () => void
-  onSaved: (settings: Settings) => void
+  onSaved: (settings: Settings, reset?: boolean) => void
   onAppearance: (patch: Partial<Settings>) => Promise<void> | void
   onToast: (message: string) => void
   onRefreshState: () => Promise<void>
@@ -69,6 +70,7 @@ export function SettingsModal ({
   const { t } = useI18n()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   const [draft, setDraft] = useState<Settings>({ ...settings })
+  const [subtitleText, setSubtitleText] = useState(settings.subtitleLangs.join(', '))
   const [saving, setSaving] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [updateMessage, setUpdateMessage] = useState<string | null>(null)
@@ -115,7 +117,8 @@ export function SettingsModal ({
     if (!window.confirm(t('settings.confirmReset'))) return
     const resetSettings = await api.resetSettings()
     setDraft(resetSettings)
-    onSaved(resetSettings)
+    setSubtitleText(resetSettings.subtitleLangs.join(', '))
+    onSaved(resetSettings, true)
     onToast(t('app.toastReset'))
     onClose()
   }
@@ -330,21 +333,37 @@ export function SettingsModal ({
                       <span className="field-hint">{t('settings.maxParallelHint')}</span>
                     </label>
                   )}
-                  <label className="field">
+                  <div className="field">
                     <span className="field-label">{t('settings.subtitles')}</span>
-                    <select
-                      value={draft.subtitles}
-                      onChange={(event) =>
-                        patch({ subtitles: event.target.value as Settings['subtitles'] })
-                      }
-                    >
-                      <option value="none">{t('settings.subtitles.none')}</option>
-                      <option value="de">{t('settings.subtitles.de')}</option>
-                      <option value="en">{t('settings.subtitles.en')}</option>
-                      <option value="both">{t('settings.subtitles.both')}</option>
-                    </select>
-                    <span className="field-hint">{t('settings.subtitlesHint2')}</span>
-                  </label>
+                    <input
+                      type="text"
+                      value={subtitleText}
+                      placeholder="de, en, es"
+                      spellCheck={false}
+                      onChange={(event) => {
+                        setSubtitleText(event.target.value)
+                        patch({ subtitleLangs: parseSubtitleLangs(event.target.value) })
+                      }}
+                    />
+                    <span className="field-hint">{t('settings.subtitleLangsHint')}</span>
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={draft.includeAutoSubs}
+                        onChange={(event) => patch({ includeAutoSubs: event.target.checked })}
+                      />
+                      <span>{t('settings.includeAutoSubs')}</span>
+                    </label>
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={draft.embedSubs}
+                        disabled={draft.subtitleLangs.length === 0}
+                        onChange={(event) => patch({ embedSubs: event.target.checked })}
+                      />
+                      <span>{t('field.embedSubs')}</span>
+                    </label>
+                  </div>
                   <label className="field">
                     <span className="field-label">{t('settings.playlistMode')}</span>
                     <select
@@ -390,6 +409,24 @@ export function SettingsModal ({
                       />
                       <span>{t('settings.saveHistory')}</span>
                     </label>
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={draft.skipDownloaded}
+                        onChange={(event) => patch({ skipDownloaded: event.target.checked })}
+                      />
+                      <span>{t('settings.skipDownloaded')}</span>
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        void api.clearArchive()
+                        onToast(t('settings.archiveCleared'))
+                      }}
+                    >
+                      {t('settings.clearArchive')}
+                    </button>
                   </>
                 )}
               </div>

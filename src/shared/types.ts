@@ -31,7 +31,6 @@ export const COOKIES_BROWSERS: CookiesBrowser[] = [
 export type Language = 'de' | 'en'
 export type ThemeName = 'dark' | 'light' | 'amoled' | 'system'
 export type Accent = 'red' | 'blue' | 'violet' | 'green' | 'pink'
-export type SubtitleSetting = 'none' | 'de' | 'en' | 'both'
 export type PlaylistMode = 'single' | 'all'
 export type ConvertQuality = 'high' | 'balanced' | 'small'
 export type ThumbnailFormat = 'jpg' | 'png' | 'webp'
@@ -184,10 +183,63 @@ export interface DownloadRequest {
   /** Ausschnitt: `HH:MM:SS`/`MM:SS` – nur dieser Teil wird geladen. */
   sectionStart?: string
   sectionEnd?: string
+  /**
+   * Options-Schnappschuss (Presets) zum Zeitpunkt des Einreihens.
+   *
+   * Waehrend der Job in der Warteschlange liegt, geaenderte Einstellungen
+   * duerfen dessen Download nicht veraendern - sonst wuerde z. B. ein
+   * eingereihter "Archiv"-Download plaetzlich als MP3 landen.
+   */
+  profile?: DownloadProfile
+}
+
+/**
+ * Gemeinsamer Options-Schnitt aus den Einstellungen: alles, was die
+ * yt-dlp-Argumente eines Auftrags bestimmt (Desktop-Download und Web-Befehl).
+ */
+export type DownloadProfile = Pick<
+  Settings,
+  | 'embedMeta'
+  | 'embedThumbnail'
+  | 'saveThumbnail'
+  | 'thumbnailFormat'
+  | 'subtitleLangs'
+  | 'includeAutoSubs'
+  | 'embedSubs'
+  | 'audioBitrate'
+  | 'videoCodec'
+  | 'maxFps'
+  | 'sponsorBlock'
+  | 'sponsorBlockCategories'
+  | 'splitChapters'
+  | 'writeInfoJson'
+  | 'writeDescription'
+  | 'rateLimit'
+  | 'concurrentFragments'
+  | 'proxy'
+  | 'extraArgs'
+>
+
+/** Ein gespeichertes Preset (Smart Mode): Formatabwahl + Optionsprofil. */
+export interface Preset {
+  id: string
+  /** Anzeigename eigener Presets; Built-ins uebersetzen ueber `nameKey`. */
+  name: string
+  nameKey?: string
+  builtin?: boolean
+  mode: Mode
+  quality: number
+  videoContainer: VideoContainer
+  audioFormat: AudioFormat
+  bothContainer: BothContainer
+  zip: boolean
+  embedThumbnail: boolean
+  profile: DownloadProfile
 }
 
 export type JobStatus =
   | 'queued'
+  | 'paused'
   | 'downloading'
   | 'processing'
   | 'done'
@@ -250,7 +302,19 @@ export interface Settings {
   zipDownloads: boolean
   maxParallel: number
   notifyOnDone: boolean
-  subtitles: SubtitleSetting
+  /**
+   * Gew�?nschte Untertitel-Sprachen (BCP-47, z. B. `de`, `en`, `pt-br`),
+   * `[]` = keine. Ersetzt bis 1.10.0 das alte `subtitles`-Feld.
+   */
+  subtitleLangs: string[]
+  /** Auch automatisch generierte Untertitel mitladen. */
+  includeAutoSubs: boolean
+  /** Video als .srt ins Video einbetten (zus�?tzlich ablegen). */
+  embedSubs: boolean
+  /** Bereits geladene Videos derselben Ausgabeart �?berspringen (Batch/Playlist). */
+  skipDownloaded: boolean
+  /** Eigene Presets (Built-ins sind statisch und werden nicht gespeichert). */
+  presets: Preset[]
   autoUpdateYtDlp: boolean
   playlistMode: PlaylistMode
   saveHistory: boolean
@@ -268,8 +332,6 @@ export interface Settings {
   audioBitrate: AudioBitrate
   videoCodec: VideoCodec
   maxFps: MaxFps
-  /** Untertitel ins Video einbetten statt nur als .srt ablegen. */
-  embedSubs: boolean
   sponsorBlock: SponsorBlockMode
   sponsorBlockCategories: SponsorCategory[]
   /** Eine Datei pro Kapitel (`--split-chapters`). */
@@ -373,6 +435,8 @@ export interface AppState {
   bins: BinInfo
   version: string
   update: UpdateState
+  /** Die Warteschlange pausiert: es startet kein neuer Job. */
+  queuePaused: boolean
 }
 
 export interface UpdateResult {
@@ -495,8 +559,17 @@ export interface Api {
   addDownloads(reqs: DownloadRequest[]): Promise<Job[]>
   addBundles(reqs: DownloadRequest[]): Promise<Job[]>
   cancel(id: string): Promise<void>
+  pause(id: string): Promise<void>
+  resume(id: string): Promise<void>
+  pauseAll(): Promise<void>
+  resumeAll(): Promise<void>
   retry(id: string): Promise<void>
   remove(id: string): Promise<void>
+  /** Vollst�ndiges yt-dlp-/FFmpeg-Protokoll eines Jobs (leer = keines). */
+  getLog(id: string): Promise<string>
+  /** Liefert die `key|kind`-Token der Auftrage, die bereits im Archiv sind. */
+  checkArchive(reqs: DownloadRequest[]): Promise<string[]>
+  clearArchive(): Promise<void>
   clearHistory(): Promise<void>
   removeHistory(id: string): Promise<void>
   updateSettings(patch: Partial<Settings>): Promise<Settings>
@@ -518,7 +591,7 @@ export interface Api {
   openUpdateDir(): Promise<void>
   repairBinaries(): Promise<RepairResult>
   getPathForFile(file: unknown): string
-  onQueue(cb: (jobs: Job[]) => void): () => void
+  onQueue(cb: (jobs: Job[], queuePaused: boolean) => void): () => void
   onHistory(cb: (jobs: Job[]) => void): () => void
   onConvertQueue(cb: (jobs: ConvertJob[]) => void): () => void
   onToast(cb: (message: string) => void): () => void

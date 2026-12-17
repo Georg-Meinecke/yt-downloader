@@ -64,7 +64,7 @@ Warnung:
 | **Nur Video** | MP4 (H.264 bevorzugt) bzw. WebM – ohne Tonspur |
 | **Nur Audio** | MP3 (128–320 kbps wählbar), M4A, WAV oder FLAC |
 | **Video + Audio** | **MKV** mit getrennten Video-/Tonspuren (ohne Neukodierung) oder MP4 (H.264/AAC) |
-| **Alles herunterladen** | Video, Audio, Video+Audio, Untertitel (DE/EN) und Thumbnail – **einmal** geladen, Video- und Audiodatei entstehen lokal |
+| **Alles herunterladen** | Video, Audio, Video+Audio, Untertitel (beliebige Sprachen) und Thumbnail – **einmal** geladen, Video- und Audiodatei entstehen lokal |
 
 Beim Kombi-Modus bleibt die Tonspur ein eigener Stream im Container. Dadurch lässt sie sich
 im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video bearbeiten.
@@ -73,10 +73,25 @@ im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video
   und dahinter alle Details: Datum/Dauer, exakte Zahlen, Kanal mit Abonnentenzahl und Link,
   Kategorie, Sprache, Auflösung/FPS/Bitrate, Freigabe, Altersbeschränkung, Live-Status, Tags
   und Beschreibung – dazu ein Like/Dislike-Balken und „Im Browser öffnen“.
-- **Playlists:** komplette Playlist analysieren und alle Videos in die Warteschlange legen.
-- **Untertitel:** deutsche und/oder englische `.srt` neben dem Video (inkl. automatisch
-  generierter Spuren). Scheitert der Untertitel-Download (z. B. HTTP 429), lädt die App den
-  Rest automatisch ohne Untertitel nach.
+- **Playlists:** komplette Playlist analysieren und alle Videos in die Warteschlange legen,
+  nur das erste laden oder mit dem Playlist-Picker einzelne Videos auswählen.
+- **Batch-Links:** beliebig viele Links einfügen (eine pro Zeile, durch Komma oder
+  Leerzeichen getrennt). Doppelte Videos – auch mit unterschiedlichen Tracking-Parametern –
+  werden nur einmal eingereiht.
+- **Pause & Fortsetzen:** einzelne Aufträge oder die ganze Warteschlange pausieren und
+  später weiterladen; angefangene Dateien bleiben erhalten und werden mit `--continue`
+  fortgesetzt.
+- **Presets / Smart Mode:** fünf eingebaute Presets (Video 1080p MP4, Video beste Qualität,
+  Audio MP3 320, Audio FLAC, Archiv MKV) plus eigene gespeicherte Presets übernehmen Modus,
+  Format und das komplette Optionsprofil mit einem Klick.
+- **Download-Archiv:** merkt sich, welches Video in welcher Ausgabeart bereits geladen wurde,
+  und überspringt Duplikate automatisch (einstellbar, mit Leeren-Button).
+- **Untertitel:** beliebige Sprachcodes (z. B. `de, en, es, pt-br`) als `.srt` neben dem
+  Video, optional inklusive automatisch generierter Spuren und/oder eingebettet ins Video.
+  Scheitert der Untertitel-Download (z. B. HTTP 429), lädt die App den Rest automatisch ohne
+  Untertitel nach.
+- **Job-Log:** der Log-Button bei aktiven und abgeschlossenen Aufträgen zeigt die komplette
+  `yt-dlp`/FFmpeg-Ausgabe (außerdem unter `<App-Daten>/logs/<id>.log` gespeichert).
 - **Thumbnail:** als eingebettetes Cover (Audio) und/oder eigene Bilddatei (JPG/PNG/WebP).
 - **Erweiterte Optionen** (einklappbar unter der Download-Leiste): bevorzugter Codec
   (H.264/VP9/AV1), FPS-Limit (30/60), Audio-Bitrate (128–320 kbps), **SponsorBlock**
@@ -102,8 +117,8 @@ im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video
   MP3, M4A, WAV, FLAC, OGG/Opus sowie **Bildformate JPG, PNG, WebP und BMP** – inklusive
   Qualitätsprofil (CRF 18/23/28), Auflösung, Audio-Bitrate, Metadaten und Batch-Queue.
 - **Darstellung:** Dunkel, Hell, AMOLED oder System – plus fünf Akzentfarben. Sprache
-  (Deutsch/Englisch) und Theme werden sofort übernommen. Das eigene Icon erscheint in
-  Fenster, Taskleiste/Dock, Alt-Tab und Verknüpfungen.
+  (Deutsch/Englisch) und Theme werden sofort übernommen; neue Installationen starten auf
+  Englisch. Das eigene Icon erscheint in Fenster, Taskleiste/Dock, Alt-Tab und Verknüpfungen.
 - **Werkzeuge:** yt-dlp-Update per Klick, Update-Check (höchstens 1×/24 h), App-Datenordner
   öffnen, Einstellungen zurücksetzen.
 - **App-Updates:** Die installierte Version prüft etwa einmal pro Minute `latest.json`
@@ -239,7 +254,7 @@ Linux ersetzt sich nur das AppImage, eine `.deb`-Installation öffnet die Releas
   einem einzigen Download (`ffmpeg.ts`), Werkzeug-Erkennung/-Reparatur (`binaries.ts`),
   Plattform-Mapping und Werkzeug-Quellen (`platform.ts`), Child-Prozess-Helfer
   (`proc.ts`), ZIP-Leser ohne Abhängigkeiten (`unzip.ts`), Updater (`updater.ts`),
-  Settings-/Verlauf-Speicher, Return-YouTube-Dislike-Client (`ryd.ts`).
+  Settings-/Verlauf-/Archiv-Speicher, Return-YouTube-Dislike-Client (`ryd.ts`).
 - `src/renderer` – React-UI (Warteschlange mit Fortschritts-Grafik, Konverter,
   Einstellungen, i18n).
 - `src/renderer/src/api` – API-Adapter: `electron.ts` kapselt den Preload-/IPC-Bridge,
@@ -247,9 +262,10 @@ Linux ersetzt sich nur das AppImage, eine `.deb`-Installation öffnet die Releas
   Einstellungen in `localStorage`); `index.ts` wählt zur Laufzeit aus – der UI-Code
   ist dadurch in beiden Apps identisch.
 - `src/shared` – gemeinsame Typen, die Übersetzungstabelle Deutsch/Englisch, der
-  yt-dlp-Format-Selektor, die Download-Optionen mit Validierung und der
-  Argument-Builder (`args.ts`), der Desktop-Download und Web-Befehl identisch
-  hält (`npm run check:args` sichert das mit 62 Prüfungen ab).
+  yt-dlp-Format-Selektor, die Download-Optionen mit Validierung, der Argument-Builder
+  (`args.ts`), der Desktop-Download und Web-Befehl identisch hält, sowie URL-/Batch-Helfer
+  (`url.ts`), Archiv-Schlüssel/-Arten (`archive.ts`) und Preset-/Profil-Helfer
+  (`profile.ts`) (`npm run check:args` sichert das mit 100 Prüfungen ab).
 - `scripts` – Binary-Fetcher (plattformabhängig), Icon-Generator (ICO/PNG/ICNS),
   Release-Build und Feed-Zusammenführung.
 - `vite.web.config.mts` – eigener Web-Build (`npm run build:web`), den der

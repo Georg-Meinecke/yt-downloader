@@ -2,6 +2,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DOWNLOAD_OPTION_DEFAULTS, SETTINGS_REV, migrateDownloadOptions, sanitizeDownloadOptions } from '../shared/download-options'
+import { sanitizePresets } from '../shared/profile'
 import type {
   Accent,
   ConvertQuality,
@@ -11,18 +12,15 @@ import type {
   Mode,
   PlaylistMode,
   Settings,
-  SubtitleSetting,
   ThemeName,
   ThumbnailFormat
 } from '../shared/types'
 import { COOKIES_BROWSERS } from '../shared/types'
 
 function detectLanguage (): Language {
-  try {
-    return app.getLocale().toLowerCase().startsWith('en') ? 'en' : 'de'
-  } catch {
-    return 'de'
-  }
+  // Neue Installationen starten auf Englisch; eine bereits gespeicherte
+  // Sprachwahl (de) bleibt erhalten, weil `sanitize` sie uebernimmt.
+  return 'en'
 }
 
 function defaults (): Settings {
@@ -35,20 +33,17 @@ function defaults (): Settings {
     defaultQuality: 1080,
     filenameTemplate: '%(title)s [%(id)s].%(ext)s',
     cookiesBrowser: 'none',
-    embedMeta: true,
-    embedThumbnail: false,
-    saveThumbnail: false,
-    thumbnailFormat: 'jpg',
     zipDownloads: true,
     maxParallel: 1,
     notifyOnDone: false,
-    subtitles: 'none',
+    skipDownloaded: true,
+    presets: [],
     autoUpdateYtDlp: true,
     playlistMode: 'single',
     saveHistory: true,
     lastUpdateCheck: 0,
     convertOutDir: 'source',
-    convertSuffix: detectLanguage() === 'en' ? '_converted' : '_konvertiert',
+    convertSuffix: '_converted',
     convertQuality: 'balanced',
     convertOverwrite: false,
     convertTarget: 'mp4',
@@ -71,7 +66,7 @@ const COOKIES: CookiesBrowser[] = COOKIES_BROWSERS
  */
 const DEFAULT_UPDATE_SOURCE =
   'https://github.com/Georg-Meinecke/yt-downloader/releases/latest/download/'
-const SUBTITLES: SubtitleSetting[] = ['none', 'de', 'en', 'both']
+
 const PLAYLIST: PlaylistMode[] = ['single', 'all']
 const QUALITY: ConvertQuality[] = ['high', 'balanced', 'small']
 const THUMBNAIL_FORMATS: ThumbnailFormat[] = ['jpg', 'png', 'webp']
@@ -109,14 +104,11 @@ function sanitize (raw: Partial<Settings>, base: Settings): Settings {
         ? raw.filenameTemplate
         : base.filenameTemplate,
     cookiesBrowser: oneOf(raw.cookiesBrowser, COOKIES, base.cookiesBrowser),
-    embedMeta: bool(raw.embedMeta, base.embedMeta),
-    embedThumbnail: bool(raw.embedThumbnail, base.embedThumbnail),
-    saveThumbnail: bool(raw.saveThumbnail, base.saveThumbnail),
-    thumbnailFormat: oneOf(raw.thumbnailFormat, THUMBNAIL_FORMATS, base.thumbnailFormat),
     zipDownloads: bool(raw.zipDownloads, base.zipDownloads),
     maxParallel: clamp(raw.maxParallel, 1, 3, base.maxParallel),
     notifyOnDone: bool(raw.notifyOnDone, base.notifyOnDone),
-    subtitles: oneOf(raw.subtitles, SUBTITLES, base.subtitles),
+    skipDownloaded: bool(raw.skipDownloaded, base.skipDownloaded),
+    presets: sanitizePresets(raw.presets, base.presets),
     autoUpdateYtDlp: bool(raw.autoUpdateYtDlp, base.autoUpdateYtDlp),
     playlistMode: oneOf(raw.playlistMode, PLAYLIST, base.playlistMode),
     saveHistory: bool(raw.saveHistory, base.saveHistory),
