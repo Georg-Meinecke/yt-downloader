@@ -117,8 +117,10 @@ independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …
   presets (CRF 18/23/28), resolution, audio bitrate, metadata and a batch queue. Images can
   be converted between each other, and a still frame can be extracted from a video.
 - **Appearance:** dark, light, AMOLED or system – plus five accent colours. Language
-  (English/German) and theme apply immediately; new installations start in English. The
-  app’s own icon shows in the window, taskbar/Dock, Alt-Tab and shortcuts.
+  (12 languages: English, German, Spanish, French, Italian, Dutch, Polish, Portuguese
+  (Brazil), Russian, Turkish, Japanese and Simplified Chinese) and theme apply immediately;
+  new installations start in English. The app’s own icon shows in the window, taskbar/Dock,
+  Alt-Tab and shortcuts.
 - **Tools:** yt-dlp update button, update check (max once per 24 h), open data folder,
   reset settings.
 - **App updates:** the installed version checks `latest.json` (GitHub releases by
@@ -263,7 +265,9 @@ installation opens the release page.
   (`args.ts`) that keeps desktop downloads and the web command identical, plus URL
   parsing/batch helpers (`url.ts`), archive keys/kinds (`archive.ts`) and
   preset/profile helpers (`profile.ts`) (`npm run check:args` asserts this with
-  100 checks).
+  100 checks). The UI translations live in `src/shared/locales/*.json`; English is the
+  default and fallback language, and `npm run check:i18n` verifies that all languages
+  have the same keys and placeholders.
 - `scripts` – binary fetcher (per platform), icon generator (ICO/PNG/ICNS),
   release builder and feed assembler.
 - `vite.web.config.mts` – standalone web build (`npm run build:web`) that the

@@ -1,3 +1,4 @@
+import { localeFor } from '../../shared/i18n'
 import type { TFn } from '../../shared/i18n'
 import type { Language } from '../../shared/types'
 
@@ -20,7 +21,7 @@ export function formatBytes (bytes: number, lang: Language): string {
     value /= 1024
     unit += 1
   }
-  const formatted = new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-US', {
+  const formatted = new Intl.NumberFormat(localeFor(lang), {
     maximumFractionDigits: value >= 10 || unit === 0 ? 0 : 1
   }).format(value)
   return `${formatted} ${units[unit]}`
@@ -28,7 +29,7 @@ export function formatBytes (bytes: number, lang: Language): string {
 
 export function formatViews (views: number | undefined, lang: Language, t: TFn): string {
   if (!views) return ''
-  const formatted = new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-US', {
+  const formatted = new Intl.NumberFormat(localeFor(lang), {
     notation: 'compact',
     maximumFractionDigits: 1
   }).format(views)
@@ -38,7 +39,7 @@ export function formatViews (views: number | undefined, lang: Language, t: TFn):
 /** Zahlen kompakt: 20182062 → „20,2 Mio.“ (de) bzw. „20.2M“ (en). */
 export function formatCount (value: number | undefined, lang: Language): string {
   if (!value) return ''
-  return new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-US', {
+  return new Intl.NumberFormat(localeFor(lang), {
     notation: 'compact',
     maximumFractionDigits: 1
   }).format(value)
@@ -47,7 +48,7 @@ export function formatCount (value: number | undefined, lang: Language): string 
 /** Zahlen ausgeschrieben: 20182062 → „20.182.062“. */
 export function formatNumber (value: number | undefined, lang: Language): string {
   if (!value) return ''
-  return new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-US').format(value)
+  return new Intl.NumberFormat(localeFor(lang)).format(value)
 }
 
 /** `YYYYMMDD` → z. B. „24. April 2005“ (ohne Zeitzonen-Verschiebung). */
@@ -57,7 +58,7 @@ export function formatUploadDate (text: string | undefined, lang: Language): str
   const month = Number(text.slice(4, 6))
   const day = Number(text.slice(6, 8))
   if (!year || !month || !day) return ''
-  return new Intl.DateTimeFormat(lang === 'de' ? 'de-DE' : 'en-US', {
+  return new Intl.DateTimeFormat(localeFor(lang), {
     year: 'numeric',
     month: 'long',
     day: 'numeric'
@@ -67,7 +68,7 @@ export function formatUploadDate (text: string | undefined, lang: Language): str
 /** Upload-Zeit mit Uhrzeit, falls yt-dlp einen Timestamp geliefert hat. */
 export function formatDateTime (timestamp: number | undefined, lang: Language): string {
   if (!timestamp) return ''
-  return new Intl.DateTimeFormat(lang === 'de' ? 'de-DE' : 'en-US', {
+  return new Intl.DateTimeFormat(localeFor(lang), {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -79,7 +80,7 @@ export function formatDateTime (timestamp: number | undefined, lang: Language): 
 /** Kurzes Datum für die kompakte Stats-Zeile, z. B. „24.04.2005“. */
 export function formatShortDate (timestamp: number | undefined, lang: Language): string {
   if (!timestamp) return ''
-  return new Intl.DateTimeFormat(lang === 'de' ? 'de-DE' : 'en-US', {
+  return new Intl.DateTimeFormat(localeFor(lang), {
     dateStyle: 'medium'
   }).format(new Date(timestamp))
 }
@@ -94,14 +95,14 @@ export function formatBitrate (tbr: number | undefined): string {
 /** Like-Ratio (0–5) als Prozentwert des positiven Anteils. */
 export function formatRating (rating: number | undefined, lang: Language): string {
   if (!rating) return ''
-  return `${new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-US', {
+  return `${new Intl.NumberFormat(localeFor(lang), {
     maximumFractionDigits: 1
   }).format(rating)} / 5`
 }
 
 export function formatDate (timestamp: number, lang: Language): string {
   if (!timestamp) return ''
-  return new Intl.DateTimeFormat(lang === 'de' ? 'de-DE' : 'en-US', {
+  return new Intl.DateTimeFormat(localeFor(lang), {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(new Date(timestamp))

@@ -1,4 +1,4 @@
-import { translate } from '../../../shared/i18n'
+import { DEFAULT_LANGUAGE, LANGUAGE_CODES, translate } from '../../../shared/i18n'
 import {
   DOWNLOAD_OPTION_DEFAULTS,
   SETTINGS_REV,
@@ -31,7 +31,7 @@ const VERSION = import.meta.env.VITE_APP_VERSION ?? '0.0.0'
 
 /* ---------------- Einstellungen ---------------- */
 
-const LANGUAGES: Language[] = ['de', 'en']
+const LANGUAGES: Language[] = LANGUAGE_CODES
 const THEMES: ThemeName[] = ['dark', 'light', 'amoled', 'system']
 const ACCENTS: Settings['accent'][] = ['red', 'blue', 'violet', 'green', 'pink']
 const MODES: Settings['defaultMode'][] = ['video', 'audio', 'both']
@@ -46,7 +46,7 @@ const CONVERT_TARGETS = [
 
 function detectLanguage (): Language {
   // New installations start in English; a stored choice is kept by normalize().
-  return 'en'
+  return DEFAULT_LANGUAGE
 }
 
 function oneOf<T extends string> (value: unknown, allowed: readonly T[], fallback: T): T {

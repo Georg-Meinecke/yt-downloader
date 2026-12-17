@@ -7,7 +7,7 @@ interface I18nValue {
   t: TFn
 }
 
-export const I18nContext = createContext<I18nValue>({ lang: 'de', t: createT('de') })
+export const I18nContext = createContext<I18nValue>({ lang: 'en', t: createT('en') })
 
 export function useI18n (): I18nValue {
   return useContext(I18nContext)

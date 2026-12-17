@@ -2,6 +2,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DOWNLOAD_OPTION_DEFAULTS, SETTINGS_REV, migrateDownloadOptions, sanitizeDownloadOptions } from '../shared/download-options'
+import { DEFAULT_LANGUAGE, LANGUAGE_CODES } from '../shared/i18n'
 import { sanitizePresets } from '../shared/profile'
 import type {
   Accent,
@@ -19,8 +20,8 @@ import { COOKIES_BROWSERS } from '../shared/types'
 
 function detectLanguage (): Language {
   // Neue Installationen starten auf Englisch; eine bereits gespeicherte
-  // Sprachwahl (de) bleibt erhalten, weil `sanitize` sie uebernimmt.
-  return 'en'
+  // Sprachwahl bleibt erhalten, weil `sanitize` sie uebernimmt.
+  return DEFAULT_LANGUAGE
 }
 
 function defaults (): Settings {
@@ -56,7 +57,7 @@ function defaults (): Settings {
 
 const THEMES: ThemeName[] = ['dark', 'light', 'amoled', 'system']
 const ACCENTS: Accent[] = ['red', 'blue', 'violet', 'green', 'pink']
-const LANGUAGES: Language[] = ['de', 'en']
+const LANGUAGES: Language[] = LANGUAGE_CODES
 const MODES: Mode[] = ['video', 'audio', 'both']
 const COOKIES: CookiesBrowser[] = COOKIES_BROWSERS
 

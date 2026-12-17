@@ -25,7 +25,7 @@ import { DOWNLOAD_OPTION_DEFAULTS } from '../../shared/download-options'
 import { archiveToken } from '../../shared/archive'
 import { profileFromSettings } from '../../shared/profile'
 import { api, isWeb } from './api'
-import { createT } from '../../shared/i18n'
+import { createT, localeFor } from '../../shared/i18n'
 import { I18nContext } from './i18n'
 import { applyTheme } from './theme'
 import { errorMessage, formatBitrate, formatCount, formatDateTime, formatDuration, formatNumber, formatRating, formatShortDate, formatUploadDate } from './utils'
@@ -113,7 +113,7 @@ const LIVE_STATUS_KEYS: Record<string, string> = {
 /** Sprachcode → lesbarer Name, z. B. „en“ → „Englisch“ bzw. „English“. */
 function languageName (code: string, lang: Language): string {
   try {
-    const name = new Intl.DisplayNames([lang === 'de' ? 'de-DE' : 'en-US'], {
+    const name = new Intl.DisplayNames([localeFor(lang)], {
       type: 'language'
     }).of(code)
     if (name) return name
@@ -232,6 +232,11 @@ export default function App (): ReactNode {
     media.addEventListener('change', onChange)
     return () => media.removeEventListener('change', onChange)
   }, [settings?.theme, settings?.accent])
+
+  useEffect(() => {
+    if (!settings) return
+    document.documentElement.lang = settings.language
+  }, [settings?.language])
 
   useEffect(() => {
     if (!toast) return

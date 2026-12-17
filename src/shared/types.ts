@@ -28,7 +28,19 @@ export const COOKIES_BROWSERS: CookiesBrowser[] = [
   'vivaldi',
   'whale'
 ]
-export type Language = 'de' | 'en'
+export type Language =
+  | 'de'
+  | 'en'
+  | 'es'
+  | 'fr'
+  | 'it'
+  | 'nl'
+  | 'pl'
+  | 'pt'
+  | 'ru'
+  | 'tr'
+  | 'ja'
+  | 'zh'
 export type ThemeName = 'dark' | 'light' | 'amoled' | 'system'
 export type Accent = 'red' | 'blue' | 'violet' | 'green' | 'pink'
 export type PlaylistMode = 'single' | 'all'

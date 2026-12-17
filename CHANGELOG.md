@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-17
+
+### Added
+
+- **10 new UI languages:** Spanish, French, Italian, Dutch, Polish, Brazilian
+  Portuguese, Russian, Turkish, Japanese and Simplified Chinese – alongside German
+  and English (12 languages in total). Selectable in *Settings → Appearance* with
+  native language names, shared by the desktop app and the web version.
+- `npm run check:i18n`: validates every locale dictionary against English (same keys,
+  no empty values, matching `{placeholders}`, no replacement characters) and is part
+  of the CI workflow.
+
+### Changed
+
+- UI dictionaries now live in `src/shared/locales/*.json`; the language list is
+  defined once in `languages.json` (code, locale, native name).
+- **English remains the default language** for new installations and “Reset settings”.
+  Missing translations fall back to English instead of German.
+- Dates, numbers and language names use the proper locale for each language
+  (`pt-BR`, `zh-CN`, `ja-JP`, …) instead of only `de-DE`/`en-US`.
+
 ## [1.10.0] - 2026-12-17
 
 ### Added

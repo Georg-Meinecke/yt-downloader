@@ -15,6 +15,7 @@ import type {
 import { api, isWeb } from '../api'
 import { CONVERT_TARGETS, COOKIES_BROWSERS, FRAGMENT_VALUES, RATE_LIMITS } from '../../../shared/types'
 import { parseSubtitleLangs } from '../../../shared/download-options'
+import { LANGUAGES } from '../../../shared/i18n'
 import { useI18n } from '../i18n'
 import { ACCENT_COLORS } from '../theme'
 import { IconExternal, IconFolder, IconGear, IconRefresh, IconX } from './Icons'
@@ -221,8 +222,11 @@ export function SettingsModal ({
                       value={draft.language}
                       onChange={(event) => preview({ language: event.target.value as Language })}
                     >
-                      <option value="de">{t('settings.language.de')}</option>
-                      <option value="en">{t('settings.language.en')}</option>
+                      {LANGUAGES.map((entry) => (
+                        <option key={entry.code} value={entry.code}>
+                          {entry.nativeName}
+                        </option>
+                      ))}
                     </select>
                     <span className="field-hint">{t('settings.languageHint')}</span>
                   </label>

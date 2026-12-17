@@ -47,6 +47,9 @@ jobs:
       - name: Check shared yt-dlp arguments
         run: npm run check:args
 
+      - name: Check translations
+        run: npm run check:i18n
+
       - name: Build
         run: npm run build
 

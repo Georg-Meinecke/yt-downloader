@@ -117,8 +117,10 @@ im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video
   MP3, M4A, WAV, FLAC, OGG/Opus sowie **Bildformate JPG, PNG, WebP und BMP** – inklusive
   Qualitätsprofil (CRF 18/23/28), Auflösung, Audio-Bitrate, Metadaten und Batch-Queue.
 - **Darstellung:** Dunkel, Hell, AMOLED oder System – plus fünf Akzentfarben. Sprache
-  (Deutsch/Englisch) und Theme werden sofort übernommen; neue Installationen starten auf
-  Englisch. Das eigene Icon erscheint in Fenster, Taskleiste/Dock, Alt-Tab und Verknüpfungen.
+  (12 Sprachen: Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch,
+  Polnisch, Portugiesisch (Brasilien), Russisch, Türkisch, Japanisch und vereinfachtes
+  Chinesisch) und Theme werden sofort übernommen; neue Installationen starten auf Englisch.
+  Das eigene Icon erscheint in Fenster, Taskleiste/Dock, Alt-Tab und Verknüpfungen.
 - **Werkzeuge:** yt-dlp-Update per Klick, Update-Check (höchstens 1×/24 h), App-Datenordner
   öffnen, Einstellungen zurücksetzen.
 - **App-Updates:** Die installierte Version prüft etwa einmal pro Minute `latest.json`
@@ -265,7 +267,10 @@ Linux ersetzt sich nur das AppImage, eine `.deb`-Installation öffnet die Releas
   yt-dlp-Format-Selektor, die Download-Optionen mit Validierung, der Argument-Builder
   (`args.ts`), der Desktop-Download und Web-Befehl identisch hält, sowie URL-/Batch-Helfer
   (`url.ts`), Archiv-Schlüssel/-Arten (`archive.ts`) und Preset-/Profil-Helfer
-  (`profile.ts`) (`npm run check:args` sichert das mit 100 Prüfungen ab).
+  (`profile.ts`) (`npm run check:args` sichert das mit 100 Prüfungen ab). Die
+  UI-Übersetzungen liegen in `src/shared/locales/*.json`; Englisch ist Standard- und
+  Fallback-Sprache, und `npm run check:i18n` prüft, dass alle Sprachen dieselben Keys und
+  Platzhalter haben.
 - `scripts` – Binary-Fetcher (plattformabhängig), Icon-Generator (ICO/PNG/ICNS),
   Release-Build und Feed-Zusammenführung.
 - `vite.web.config.mts` – eigener Web-Build (`npm run build:web`), den der

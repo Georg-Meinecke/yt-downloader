@@ -1,6 +1,6 @@
 {
   "name": "yt-downloader",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "desktopName": "yt-downloader.desktop",
   "description": "YouTube-Downloader und Datei-Konverter mit Themes, Untertiteln, Playlists und Verlauf",
   "main": "out/main/index.js",
@@ -38,6 +38,7 @@
     "preview:web": "vite preview --config vite.web.config.mts",
     "typecheck": "tsc -b --noEmit",
     "check:args": "node scripts/check-args.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
     "fetch:bin": "node scripts/fetch-binaries.mjs",
     "icon": "node scripts/make-icon.mjs",
     "dist": "npm run icon && npm run build && electron-builder",

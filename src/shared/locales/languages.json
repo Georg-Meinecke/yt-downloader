@@ -1,0 +1,14 @@
+[
+  { "code": "de", "locale": "de-DE", "nativeName": "Deutsch" },
+  { "code": "en", "locale": "en-US", "nativeName": "English" },
+  { "code": "es", "locale": "es-ES", "nativeName": "Español" },
+  { "code": "fr", "locale": "fr-FR", "nativeName": "Français" },
+  { "code": "it", "locale": "it-IT", "nativeName": "Italiano" },
+  { "code": "nl", "locale": "nl-NL", "nativeName": "Nederlands" },
+  { "code": "pl", "locale": "pl-PL", "nativeName": "Polski" },
+  { "code": "pt", "locale": "pt-BR", "nativeName": "Português (Brasil)" },
+  { "code": "ru", "locale": "ru-RU", "nativeName": "Русский" },
+  { "code": "tr", "locale": "tr-TR", "nativeName": "Türkçe" },
+  { "code": "ja", "locale": "ja-JP", "nativeName": "日本語" },
+  { "code": "zh", "locale": "zh-CN", "nativeName": "简体中文" }
+]
