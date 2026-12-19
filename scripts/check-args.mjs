@@ -25,7 +25,8 @@ const entries = [
   'download-options.ts',
   'profile.ts',
   'archive.ts',
-  'url.ts'
+  'url.ts',
+  'frames.ts'
 ]
 const outDir = mkdtempSync(path.join(os.tmpdir(), 'yt-args-'))
 // Main-process builder (uses buildDownloadArgs for the resume flags).
@@ -116,7 +117,14 @@ const {
   DOWNLOAD_OPTION_DEFAULTS,
   SETTINGS_REV
 } = require(path.join(outDir, 'download-options.js'))
-const { archiveToken, archiveEntry, archivedTokens, archiveKind } = require(
+const {
+  archiveToken,
+  archiveEntry,
+  archiveEntries,
+  archiveKind,
+  archiveMatchKind,
+  archivedTokens
+} = require(
   path.join(outDir, 'archive.js')
 )
 const { canonicalUrlKey, parseUrlList } = require(path.join(outDir, 'url.js'))
@@ -129,6 +137,13 @@ const {
   presetMatches
 } = require(path.join(outDir, 'profile.js'))
 const { buildDownloadArgs } = require(path.join(mainOutDir, 'main', 'ytdlp.js'))
+const {
+  frameSequencePattern,
+  frameEntryName,
+  framesZipName,
+  framesZipNameWithCounter,
+  wantsFrames
+} = require(path.join(outDir, 'frames.js'))
 
 const settings = {
   filenameTemplate: '%(title)s [%(id)s].%(ext)s',
@@ -453,6 +468,24 @@ const noSubs = buildOptionArgs(request, { ...settings, subtitleLangs: [] })
 ok('keine Sprachen → keine Untertitel-Flags', !noSubs.includes('--write-subs'))
 check('sanitizeSubtitleLangs begrenzt', sanitizeSubtitleLangs(['de', 'de']), ['de'])
 
+/* ---------------- Frames-ZIP (Benennung) ---------------- */
+
+check('Frame-Muster JPG', frameSequencePattern('jpg'), '%08d.jpg')
+check('Frame-Muster PNG', frameSequencePattern('png'), '%08d.png')
+check('Frame-Eintrag 1', frameEntryName(1, 'jpg'), 'frames/00000001.jpg')
+check('Frame-Eintrag 123456', frameEntryName(123456, 'png'), 'frames/00123456.png')
+check('Frames-ZIP-Name', framesZipName('Video [id]'), 'Video [id] - Frames.zip')
+check('Frames-ZIP-Name ohne Kollision', framesZipNameWithCounter('Video [id]', 1), 'Video [id] - Frames.zip')
+check('Frames-ZIP-Name Kollision', framesZipNameWithCounter('Video [id]', 2), 'Video [id] - Frames (2).zip')
+const framesReq = { ...request, mode: 'video', framesZip: true, framesFormat: 'png' }
+const framesAudioReq = { ...request, mode: 'audio', framesZip: true }
+const framesBundleReq = { ...request, mode: 'both', framesZip: true, bundle: { zip: true, thumbnailFormat: 'jpg' } }
+const framesSplitReq = { ...request, mode: 'video', framesZip: true, profile: { splitChapters: true } }
+check('Frames-ZIP nur bei Video/Both', wantsFrames(framesReq), true)
+check('Frames-ZIP nicht bei Audio', wantsFrames(framesAudioReq), false)
+check('Frames-ZIP nicht bei Bundle', wantsFrames(framesBundleReq), false)
+check('Frames-ZIP nicht bei Kapitel-Split', wantsFrames(framesSplitReq), false)
+
 /* ---------------- URL-Helfer (Batch & Archiv) ---------------- */
 
 check('yt:watch-Kurzform', canonicalUrlKey('https://youtu.be/dQw4w9WgXcQ?si=abc'), 'yt:dQw4w9WgXcQ')
@@ -495,21 +528,45 @@ check(
   archiveToken(videoReq),
   'yt:dQw4w9WgXcQ|video:mp4:1080'
 )
-const archiveEntries = [archiveEntry(videoReq), archiveEntry(bundleReq)].filter(Boolean)
+const storedEntries = [archiveEntry(videoReq), archiveEntry(bundleReq)].filter(Boolean)
 check(
   'Archiv: gleiche Art vorhanden',
-  archivedTokens(archiveEntries, [videoReq]),
+  archivedTokens(storedEntries, [videoReq]),
   ['yt:dQw4w9WgXcQ|video:mp4:1080']
 )
 check(
   'Archiv: andere Art blockiert nicht',
-  archivedTokens(archiveEntries, [audioReq]),
+  archivedTokens(storedEntries, [audioReq]),
   []
 )
 check(
   'Archiv: doppelte Anfragen einmal',
-  archivedTokens(archiveEntries, [videoReq, videoReq]),
+  archivedTokens(storedEntries, [videoReq, videoReq]),
   ['yt:dQw4w9WgXcQ|video:mp4:1080']
+)
+check('Archiv-Art Frames', archiveMatchKind(framesReq), 'video:mp4:1080:frames')
+check('Archiv-Token Frames', archiveToken({ ...videoReq, framesZip: true }), 'yt:dQw4w9WgXcQ|video:mp4:1080:frames')
+check('Archiv: Video blockiert Frames nicht', archivedTokens(storedEntries, [framesReq]), [])
+check(
+  'Archiv: Frames-Einträge speichern Haupt- und Frames-Art',
+  archiveEntries({ ...videoReq, framesZip: true }).map((entry) => entry.kind),
+  ['video:mp4:1080', 'video:mp4:1080:frames']
+)
+const framesArchive = [...storedEntries, ...archiveEntries({ ...videoReq, framesZip: true })]
+check(
+  'Archiv: Frames vorhanden blockiert Frames',
+  archivedTokens(framesArchive, [framesReq]),
+  ['yt:dQw4w9WgXcQ|video:mp4:1080:frames']
+)
+check(
+  'Archiv: Frames vorhanden blockiert auch normales Video',
+  archivedTokens(framesArchive, [videoReq]),
+  ['yt:dQw4w9WgXcQ|video:mp4:1080']
+)
+check(
+  'Archiv: Audio bleibt trotz Frames-Eintrag frei',
+  archivedTokens(framesArchive, [audioReq]),
+  []
 )
 
 /* ---------------- Presets (Smart Mode) ---------------- */

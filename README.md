@@ -27,11 +27,12 @@ endpoint), keeps your language/theme settings locally, and builds the exact
 (SponsorBlock, clip, codec/frame rate, bitrate, network limits) – ready to copy
 with one click.
 
-**Not possible in the browser:** actual downloads, playlists, cookies, conversion
-and tool repair. GitHub Pages only serves static files, so there is no `yt-dlp` or
-FFmpeg behind the page – those run locally in the desktop app, which the web
-version links to. The page is built with `npm run build:web` and deployed
-automatically by the `Pages` workflow whenever the renderer changes.
+**Not possible in the browser:** actual downloads, playlists, cookies, conversion,
+the frame ZIP and tool repair. GitHub Pages only serves static files, so there is no
+`yt-dlp` or FFmpeg behind the page – those run locally in the desktop app, which the web
+version links to. Desktop-only options such as the frame ZIP are hidden in the web UI.
+The page is built with `npm run build:web` and deployed automatically by the `Pages`
+workflow whenever the renderer changes.
 
 ## Download
 
@@ -92,11 +93,17 @@ independently of the video in your editor (DaVinci Resolve, Premiere, VEGAS, …
 - **Job log:** the log button on active and finished jobs shows the full `yt-dlp`/FFmpeg
   output (also stored in `<app data>/logs/<id>.log`).
 - **Thumbnail:** optional embedded cover (audio) and/or separate image file (JPG/PNG/WebP).
+- **Frame ZIP (desktop only):** under *Advanced options → Files* you can additionally save
+  **every frame at the video’s original frame rate** as `<name> - Frames.zip` next to the
+  main file – either JPG (smaller) or PNG (lossless, larger), stored as
+  `frames/00000001.jpg` … inside the ZIP. This can be very large and take a while; the
+  option is not available for audio-only downloads, the “Download everything” bundle,
+  one-file-per-chapter splitting or the web version.
 - **Advanced options** (collapsible under the download bar): preferred codec
   (H.264/VP9/AV1), frame-rate cap (30/60 fps), audio bitrate (128–320 kbps),
   **SponsorBlock** (mark or cut out sponsor segments, category by category),
   a **clip** (start/end time – only that part is downloaded), embedded subtitles,
-  one file per chapter and info-JSON/description sidecars.
+  one file per chapter, the frame ZIP (desktop only) and info-JSON/description sidecars.
 - **Network & experts:** speed limit (`--limit-rate`), parallel fragments (8 by
   default, 1–16), a proxy and arbitrary extra `yt-dlp` arguments. These options
   are shared with the web version, so its copyable command stays identical to a

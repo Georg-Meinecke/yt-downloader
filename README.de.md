@@ -27,11 +27,12 @@ oEmbed-Schnittstelle), merkt sich Sprache und Theme lokal und erzeugt den passen
 `yt-dlp`-Befehl für die gewählten Optionen – inklusive der erweiterten (SponsorBlock,
 Clip, Codec/FPS, Bitrate, Netzwerk-Limits) – mit einem Klick kopierbar.
 
-**Nicht möglich im Browser:** echte Downloads, Playlists, Cookies, Konvertierung und
-Werkzeug-Reparatur. GitHub Pages liefert nur statische Dateien, hinter der Seite
-stehen also kein `yt-dlp` und kein FFmpeg – die laufen lokal in der Desktop-App,
-auf die die Web-Version verweist. Gebaut wird sie mit `npm run build:web` und
-automatisch über den `Pages`-Workflow ausgeliefert, sobald sich der Renderer ändert.
+**Nicht möglich im Browser:** echte Downloads, Playlists, Cookies, Konvertierung, die
+Frames-ZIP und Werkzeug-Reparatur. GitHub Pages liefert nur statische Dateien, hinter der
+Seite stehen also kein `yt-dlp` und kein FFmpeg – die laufen lokal in der Desktop-App,
+auf die die Web-Version verweist. Desktop-only-Optionen wie die Frames-ZIP sind in der
+Web-Oberfläche ausgeblendet. Gebaut wird sie mit `npm run build:web` und automatisch über
+den `Pages`-Workflow ausgeliefert, sobald sich der Renderer ändert.
 
 ## Download
 
@@ -93,11 +94,17 @@ im Schnittprogramm (DaVinci Resolve, Premiere, VEGAS, …) unabhängig vom Video
 - **Job-Log:** der Log-Button bei aktiven und abgeschlossenen Aufträgen zeigt die komplette
   `yt-dlp`/FFmpeg-Ausgabe (außerdem unter `<App-Daten>/logs/<id>.log` gespeichert).
 - **Thumbnail:** als eingebettetes Cover (Audio) und/oder eigene Bilddatei (JPG/PNG/WebP).
+- **Frames-ZIP (nur Desktop):** unter *Erweiterte Optionen → Dateien* kannst du zusätzlich
+  **jedes Einzelbild im Original-Framerate des Videos** als `<Name> - Frames.zip` neben
+  die Hauptdatei legen – wahlweise JPG (kleiner) oder PNG (verlustfrei, größer), im ZIP
+  als `frames/00000001.jpg` … abgelegt. Das kann sehr groß werden und dauern; die Option
+  ist nicht verfügbar bei reinen Audio-Downloads, beim „Alles herunterladen“-Bundle, beim
+  Aufteilen in eine Datei pro Kapitel oder in der Web-Version.
 - **Erweiterte Optionen** (einklappbar unter der Download-Leiste): bevorzugter Codec
   (H.264/VP9/AV1), FPS-Limit (30/60), Audio-Bitrate (128–320 kbps), **SponsorBlock**
   (Segmente markieren oder herausschneiden, nach Kategorie), **Clip** (Start/Ende –
-  nur dieser Teil wird geladen), eingebettete Untertitel, eine Datei pro Kapitel
-  sowie Info-JSON/Description als Zusatzdateien.
+  nur dieser Teil wird geladen), eingebettete Untertitel, eine Datei pro Kapitel,
+  die Frames-ZIP (nur Desktop) sowie Info-JSON/Description als Zusatzdateien.
 - **Netzwerk & Experten:** Tempo-Limit (`--limit-rate`), parallele Fragmente (Standard 8,
   wählbar 1–16), Proxy und beliebige zusätzliche `yt-dlp`-Argumente. Diese Optionen teilen
   sich Desktop und Web-Version, der kopierbare Befehl bleibt dadurch identisch mit einem

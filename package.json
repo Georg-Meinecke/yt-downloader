@@ -1,6 +1,6 @@
 {
   "name": "yt-downloader",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "desktopName": "yt-downloader.desktop",
   "description": "YouTube-Downloader und Datei-Konverter mit Themes, Untertiteln, Playlists und Verlauf",
   "main": "out/main/index.js",

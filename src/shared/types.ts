@@ -46,6 +46,9 @@ export type Accent = 'red' | 'blue' | 'violet' | 'green' | 'pink'
 export type PlaylistMode = 'single' | 'all'
 export type ConvertQuality = 'high' | 'balanced' | 'small'
 export type ThumbnailFormat = 'jpg' | 'png' | 'webp'
+/** Bildformat der Frames-ZIP (alle Frames im Original-Framerate). */
+export type FrameFormat = 'jpg' | 'png'
+export const FRAME_FORMATS: FrameFormat[] = ['jpg', 'png']
 export type BundlePartId = 'video' | 'audio' | 'both'
 export type ImageFormat = 'jpg' | 'png' | 'webp' | 'bmp'
 
@@ -105,6 +108,7 @@ export type JobStepId =
   | 'subs'
   | 'thumb'
   | 'process'
+  | 'frames'
   | 'zip'
 
 export type JobStepStatus = 'pending' | 'active' | 'done' | 'skipped'
@@ -189,6 +193,9 @@ export interface DownloadRequest {
   thumbnailFormat?: ThumbnailFormat
   /** Alle Dateien dieses Auftrags nach dem Download in eine ZIP packen. */
   zip?: boolean
+  /** Zusätzlich alle Frames des Videos als ZIP (`frames/…`) ablegen. */
+  framesZip?: boolean
+  framesFormat?: FrameFormat
   /** Gesetzt, wenn dieser Job ein „Alles herunterladen“-Bundle ausführt. */
   bundle?: BundleOptions
   playlistTitle?: string
@@ -287,6 +294,8 @@ export interface Job {
   /** Startzeitpunkt in ms – Basis für die Restzeit-Anzeige. */
   startedAt?: number
   filePath?: string
+  /** Pfad der zusätzlich erzeugten Frames-ZIP (wenn `framesZip` aktiv war). */
+  framesPath?: string
   error?: string
   errorKey?: string
   errorDetail?: string
@@ -312,6 +321,10 @@ export interface Settings {
   thumbnailFormat: ThumbnailFormat
   /** Standard für „Alle Dateien als ZIP“ in der Download-Leiste. */
   zipDownloads: boolean
+  /** Zusätzlich alle Frames des Videos als ZIP (`frames/…`) ablegen (Desktop). */
+  framesZip: boolean
+  /** Bildformat der Frames-ZIP. */
+  framesFormat: FrameFormat
   maxParallel: number
   notifyOnDone: boolean
   /**

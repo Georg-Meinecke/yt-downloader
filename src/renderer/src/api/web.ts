@@ -37,6 +37,7 @@ const ACCENTS: Settings['accent'][] = ['red', 'blue', 'violet', 'green', 'pink']
 const MODES: Settings['defaultMode'][] = ['video', 'audio', 'both']
 const PLAYLIST: Settings['playlistMode'][] = ['single', 'all']
 const THUMBNAILS: Settings['thumbnailFormat'][] = ['jpg', 'png', 'webp']
+const FRAME_FORMATS: Settings['framesFormat'][] = ['jpg', 'png']
 const CONVERT_QUALITIES: Settings['convertQuality'][] = ['high', 'balanced', 'small']
 const COOKIES = ['none', 'chrome', 'edge', 'firefox', 'brave', 'chromium', 'opera', 'vivaldi', 'whale'] as const
 const CONVERT_TARGETS = [
@@ -67,6 +68,8 @@ function defaults (): Settings {
     filenameTemplate: '%(title)s [%(id)s].%(ext)s',
     cookiesBrowser: 'none',
     zipDownloads: false,
+    framesZip: false,
+    framesFormat: 'jpg',
     maxParallel: 2,
     notifyOnDone: false,
     skipDownloaded: true,
@@ -115,6 +118,8 @@ function normalize (raw: unknown): Settings {
         : base.filenameTemplate,
     cookiesBrowser: oneOf(r.cookiesBrowser, COOKIES, base.cookiesBrowser),
     zipDownloads: bool('zipDownloads', base.zipDownloads),
+    framesZip: bool('framesZip', base.framesZip),
+    framesFormat: oneOf(r.framesFormat, FRAME_FORMATS, base.framesFormat),
     maxParallel: num('maxParallel', base.maxParallel, 1, 5),
     notifyOnDone: bool('notifyOnDone', base.notifyOnDone),
     skipDownloaded: bool('skipDownloaded', base.skipDownloaded),

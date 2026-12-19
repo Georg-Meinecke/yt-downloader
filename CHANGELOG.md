@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-19
+
 ### Added
 
+- **Frame ZIP (desktop only):** under *Advanced options → Files* you can additionally save
+  every frame of a Video or Video + Audio download at the video’s original frame rate as
+  `<name> - Frames.zip` next to the main file – as JPG (default) or PNG, stored as
+  `frames/00000001.jpg` … inside the ZIP (collisions get a `(2)` suffix). The option is
+  hidden in the web version and disabled for audio-only downloads, the “Download
+  everything” bundle and one-file-per-chapter splitting (with an inline hint). The
+  progress checklist shows the frame extraction step, the queue offers “Show frame ZIP in
+  folder”, failed frame exports report a dedicated error while the main file is kept, and
+  cancelling removes temporary frame folders. The download archive tracks frame exports as
+  their own kind, so a video already downloaded without frames can still be fetched with
+  frames (and vice versa). All 12 UI languages cover the new options.
 - Release policy and tooling ([RELEASE_POLICY.md](RELEASE_POLICY.md)):
   - `npm run release:check` (`scripts/release-check.mjs`) classifies changes since the
     last `v*` tag and reports whether a full release is required or a small update

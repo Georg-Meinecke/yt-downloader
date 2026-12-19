@@ -18,10 +18,17 @@ import type {
   ThumbnailFormat
 } from '../shared/types'
 import { translate } from '../shared/i18n'
+import {
+  frameSequencePattern,
+  framesZipName,
+  framesZipNameWithCounter,
+  wantsFrames
+} from '../shared/frames'
 import { profileFromSettings } from '../shared/profile'
 import { buildDownloadArgs, mapError, type MappedError } from './ytdlp'
 import {
   extractAudio,
+  extractFrames,
   extractVideo,
   type FfmpegRunOptions
 } from './ffmpeg'
@@ -47,6 +54,9 @@ interface PartResult {
 class BundleCanceledError extends Error {}
 /** Wird geworfen, wenn ein Alles-Download waehrend des Netzwerk-Teils pausiert wird. */
 class BundlePausedError extends Error {}
+
+/** Wird geworfen, wenn eine Frames-ZIP abgebrochen wurde. */
+class FramesCanceledError extends Error {}
 
 class BundlePartError extends Error {
   constructor (
@@ -93,6 +103,10 @@ interface StageRange {
 const RANGES = {
   normalDownload: { from: 0, to: 95 },
   normalProcess: { from: 95, to: 98 },
+  /** Frames-ZIP: 95–98 (Extraktion 95–97, Zippen 97–98). */
+  normalFrames: { from: 95, to: 98 },
+  /** Frames-ZIP ohne anschließendes normales ZIP: Zippen bis 100. */
+  normalFramesZipEnd: { from: 97, to: 100 },
   normalZip: { from: 98, to: 100 },
   bundleDownload: { from: 0, to: 85 },
   bundleVideo: { from: 85, to: 90 },
@@ -154,6 +168,7 @@ function initialSteps (req: DownloadRequest): JobStep[] {
     { id: 'download', status: 'pending' },
     { id: 'process', status: 'pending' }
   ]
+  if (wantsFrames(req)) steps.push({ id: 'frames', status: 'pending' })
   if (req.zip) steps.push({ id: 'zip', status: 'pending' })
   return steps
 }
@@ -330,6 +345,16 @@ function uniqueZipPath (outDir: string, title: string, videoId?: string): string
   return candidate
 }
 
+function uniqueFramesZipPath (dir: string, stem: string): string {
+  let candidate = path.join(dir, framesZipName(stem))
+  let counter = 2
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, framesZipNameWithCounter(stem, counter))
+    counter += 1
+  }
+  return candidate
+}
+
 function listFiles (dir: string): string[] {
   const result: string[] = []
   const walk = (current: string): void => {
@@ -474,12 +499,13 @@ export class DownloadManager extends EventEmitter {
       this.partialIds.delete(id)
       this.resumeIds.delete(id)
       this.cleanupBundleDir(id)
+      this.cleanupFramesDir(id)
       this.writeLog(job)
       this.emitUpdate(true)
       return
     }
 
-    if (job.request.bundle || job.request.zip) {
+    if (job.request.bundle || job.request.zip || wantsFrames(job.request)) {
       this.canceledIds.add(id)
     }
     const activeDownload = this.active.get(id)
@@ -570,6 +596,7 @@ export class DownloadManager extends EventEmitter {
     this.resumeIds.delete(id)
     this.subtitleRetried.delete(id)
     this.cleanupBundleDir(id)
+    this.cleanupFramesDir(id)
     job.status = 'queued'
     job.progress = 0
     job.error = undefined
@@ -577,6 +604,7 @@ export class DownloadManager extends EventEmitter {
     job.errorDetail = undefined
     job.errorVars = undefined
     job.filePath = undefined
+    job.framesPath = undefined
     job.speed = undefined
     job.eta = undefined
     job.speedBps = undefined
@@ -620,6 +648,7 @@ export class DownloadManager extends EventEmitter {
     }
     this.jobs = this.jobs.filter((j) => j.id !== id)
     this.cleanupBundleDir(id)
+    this.cleanupFramesDir(id)
     this.emitUpdate(true)
   }
 
@@ -687,6 +716,7 @@ export class DownloadManager extends EventEmitter {
     job.errorDetail = undefined
     job.errorVars = undefined
     job.filePath = undefined
+    job.framesPath = undefined
     job.speed = undefined
     job.eta = undefined
     job.speedBps = undefined
@@ -809,33 +839,7 @@ export class DownloadManager extends EventEmitter {
         // bereits vorhanden übersprungen hat) - dann den Pfad sonstwo suchen.
         if (!job.filePath) job.filePath = this.recoverFilePath(job, settings)
         this.subtitleRetried.delete(job.id)
-        // Wurde die Nachbearbeitung nie angekündigt, gab es keine – dann als
-        // „übersprungen“ markieren, sonst als erledigt (ein bereits erledigter
-        // Schritt darf nicht zurückfallen).
-        const processStep = job.steps?.find((step) => step.id === 'process')
-        if (processStep?.status === 'active') setStep(job, 'process', 'done')
-        else if (processStep?.status === 'pending') setStep(job, 'process', 'skipped')
-        if (job.request.zip && job.filePath) {
-          // Alle Dateien dieses Auftrags in eine ZIP packen.
-          job.status = 'processing'
-          setStep(job, 'zip', 'active')
-          this.emitUpdate(true)
-          void this.packJobFiles(job, settings).finally(() => {
-            if (!job.request.bundle) this.canceledIds.delete(job.id)
-            finish()
-          })
-          return
-        }
-        job.status = 'done'
-        job.progress = 100
-        job.speed = undefined
-        job.eta = undefined
-        job.speedBps = undefined
-        job.etaSeconds = undefined
-        if (!job.request.bundle) this.canceledIds.delete(job.id)
-        notifyDone(job, this.getSettings())
-        this.onFinished?.({ ...job, request: { ...job.request } })
-        finish()
+        void this.completeDownload(job, settings, finish)
         return
       }
 
@@ -901,6 +905,168 @@ export class DownloadManager extends EventEmitter {
       /* Zielordner nicht lesbar */
     }
     return undefined
+  }
+
+  /**
+   * Schließt einen erfolgreichen yt-dlp-Lauf ab: optionale Frames-ZIP,
+   * optionales ZIP aller Dateien, sonst direkt „fertig“.
+   */
+  private async completeDownload (
+    job: Job,
+    settings: Settings,
+    finish: () => void
+  ): Promise<void> {
+    try {
+      // Wurde die Nachbearbeitung nie angekündigt, gab es keine – dann als
+      // „übersprungen“ markieren, sonst als erledigt (ein bereits erledigter
+      // Schritt darf nicht zurückfallen).
+      const processStep = job.steps?.find((step) => step.id === 'process')
+      if (processStep?.status === 'active') setStep(job, 'process', 'done')
+      else if (processStep?.status === 'pending') setStep(job, 'process', 'skipped')
+
+      if (wantsFrames(job.request) && job.filePath) {
+        const ok = await this.runFramesStep(job, settings)
+        if (!ok) return
+      }
+
+      if (job.request.zip && job.filePath) {
+        // Alle Dateien dieses Auftrags in eine ZIP packen.
+        job.status = 'processing'
+        setStep(job, 'zip', 'active')
+        this.emitUpdate(true)
+        await this.packJobFiles(job, settings)
+        return
+      }
+
+      job.status = 'done'
+      job.progress = 100
+      job.speed = undefined
+      job.eta = undefined
+      job.speedBps = undefined
+      job.etaSeconds = undefined
+      job.finishedAt = Date.now()
+      notifyDone(job, this.getSettings())
+      this.onFinished?.({ ...job, request: { ...job.request } })
+    } finally {
+      if (!job.request.bundle) this.canceledIds.delete(job.id)
+      finish()
+    }
+  }
+
+  /** Extrahiert alle Frames und packt sie in `frames/…` innerhalb einer ZIP. */
+  private async runFramesStep (job: Job, settings: Settings): Promise<boolean> {
+    const mainPath = job.filePath
+    if (!mainPath || !fs.existsSync(mainPath)) {
+      return this.failFrames(job, settings, 'Keine Videodatei gefunden.')
+    }
+
+    const requestedFormat = job.request.framesFormat ?? settings.framesFormat
+    const format = requestedFormat === 'png' ? 'png' : 'jpg'
+    const dir = path.dirname(mainPath)
+    const stem = path.basename(mainPath).replace(/\.[^./\\]+$/, '')
+    const temp = this.framesTempDir(job.id)
+    const framesDir = path.join(temp, 'frames')
+
+    job.status = 'processing'
+    job.progress = Math.max(job.progress, RANGES.normalFrames.from)
+    clearTelemetry(job)
+    setStep(job, 'frames', 'active')
+    this.emitUpdate(true)
+
+    try {
+      fs.rmSync(temp, { recursive: true, force: true })
+      fs.mkdirSync(framesDir, { recursive: true })
+
+      const bins = this.getBin()
+      await extractFrames({
+        ffmpeg: bins.ffmpeg,
+        ffprobe: bins.ffprobe,
+        input: mainPath,
+        outputDir: framesDir,
+        format,
+        pattern: frameSequencePattern(format),
+        opts: this.ffmpegOptions(job, (percent) => {
+          job.progress = Math.max(
+            job.progress,
+            mapRange({ from: RANGES.normalFrames.from, to: 97 }, percent / 100)
+          )
+          this.emitUpdate()
+        })
+      })
+      this.active.delete(job.id)
+      if (this.canceledIds.has(job.id)) throw new FramesCanceledError()
+
+      const names = fs
+        .readdirSync(framesDir)
+        .filter((name) => name.toLowerCase().endsWith(`.${format}`))
+        .sort((a, b) => a.localeCompare(b))
+      if (names.length === 0) throw new Error('Keine Frames extrahiert.')
+
+      const entries = names.map((name) => ({
+        path: path.join(framesDir, name),
+        name: `frames/${name}`
+      }))
+      const zipPath = uniqueFramesZipPath(dir, stem)
+      const zipRange = job.request.zip
+        ? { from: 97, to: RANGES.normalFrames.to }
+        : RANGES.normalFramesZipEnd
+      await createZip(
+        zipPath,
+        entries,
+        (progress) => {
+          if (progress.bytesTotal > 0) {
+            job.progress = Math.max(
+              job.progress,
+              mapRange(zipRange, progress.bytesDone / progress.bytesTotal)
+            )
+            this.emitUpdate()
+          }
+        },
+        () => this.canceledIds.has(job.id)
+      )
+
+      job.framesPath = zipPath
+      setStep(job, 'frames', 'done')
+      job.speed = undefined
+      job.eta = undefined
+      job.speedBps = undefined
+      job.etaSeconds = undefined
+      this.emitUpdate(true)
+      return true
+    } catch (err) {
+      this.active.delete(job.id)
+      job.speed = undefined
+      job.eta = undefined
+      job.speedBps = undefined
+      job.etaSeconds = undefined
+      job.finishedAt = Date.now()
+      if (
+        err instanceof FramesCanceledError ||
+        err instanceof ZipCanceledError ||
+        this.canceledIds.has(job.id)
+      ) {
+        job.status = 'canceled'
+        this.emitUpdate(true)
+        return false
+      }
+      const detail = err instanceof Error ? err.message : String(err)
+      this.failFrames(job, settings, detail)
+      return false
+    } finally {
+      this.cleanupFramesDir(job.id)
+    }
+  }
+
+  /** Markiert den Job mit einem übersetzten Frames-Fehler. */
+  private failFrames (job: Job, settings: Settings, detail: string): false {
+    job.status = 'error'
+    job.errorKey = 'error.framesFailed'
+    job.errorVars = { detail }
+    job.error = translate(settings.language, 'error.framesFailed', { detail })
+    job.errorDetail = detail
+    job.finishedAt = Date.now()
+    this.emitUpdate(true)
+    return false
   }
 
   /**
@@ -1658,6 +1824,18 @@ export class DownloadManager extends EventEmitter {
         })
       })
     })
+  }
+
+  private framesTempDir (id: string): string {
+    return path.join(os.tmpdir(), 'yt-downloader', `frames-${id}`)
+  }
+
+  private cleanupFramesDir (id: string): void {
+    try {
+      fs.rmSync(this.framesTempDir(id), { recursive: true, force: true })
+    } catch {
+      /* beim nächsten Start erneut versuchen */
+    }
   }
 
   private cleanupBundleDir (id: string): void {

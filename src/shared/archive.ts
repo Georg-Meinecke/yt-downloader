@@ -1,4 +1,5 @@
 import type { DownloadRequest } from './types'
+import { wantsFrames } from './frames'
 import { canonicalUrlKey } from './url'
 
 /**
@@ -45,10 +46,24 @@ export function archiveKind (req: DownloadRequest): string {
   }
 }
 
+/**
+ * Vergleichsart eines Auftrags.
+ *
+ * Ein Frames-Auftrag gilt erst als erledigt, wenn auch die Frames-ZIP
+ * existiert (`…:frames`) – ein bereits geladene Video ohne Frames blockiert
+ * ihn also nicht. Umgekehrt wird bei einem Frames-Auftrag zusätzlich die
+ * normale Art gespeichert, damit spätere Downloads ohne Frames das Video
+ * weiterhin überspringen.
+ */
+export function archiveMatchKind (req: DownloadRequest): string {
+  const kind = archiveKind(req)
+  return wantsFrames(req) ? `${kind}:frames` : kind
+}
+
 /** Unique comparison token (`key|kind`) of a request. */
 export function archiveToken (req: DownloadRequest): string {
   const key = archiveKey(req)
-  return key ? `${key}|${archiveKind(req)}` : ''
+  return key ? `${key}|${archiveMatchKind(req)}` : ''
 }
 
 /** Checks whether the same output kind of this video already exists. */
@@ -58,16 +73,24 @@ export function isArchived (entries: ArchiveEntry[], req: DownloadRequest): bool
   return entries.some((entry) => `${entry.key}|${entry.kind}` === token)
 }
 
-/** Builds the entry that is stored after a successful download. */
+/** Baut den Archiveintrag (Hauptart) eines erfolgreichen Downloads. */
 export function archiveEntry (req: DownloadRequest): ArchiveEntry | null {
+  return archiveEntries(req)[0] ?? null
+}
+
+/** Alle Archiveinträge eines erfolgreichen Auftrags (inkl. Frames-Art). */
+export function archiveEntries (req: DownloadRequest): ArchiveEntry[] {
   const key = archiveKey(req)
-  if (!key) return null
-  return {
+  if (!key) return []
+  const kind = archiveKind(req)
+  const base: ArchiveEntry = {
     key,
-    kind: archiveKind(req),
+    kind,
     title: req.title || undefined,
     at: Date.now()
   }
+  if (!wantsFrames(req)) return [base]
+  return [base, { ...base, kind: `${kind}:frames` }]
 }
 
 /** Checks many requests at once and returns the matching tokens. */

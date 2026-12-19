@@ -9,12 +9,14 @@ import {
 import type {
   AudioBitrate,
   AudioFormat,
+  FrameFormat,
   MaxFps,
   Mode,
   Settings,
   SponsorCategory,
   VideoCodec
 } from '../../../shared/types'
+import { isWeb } from '../api'
 import { useI18n } from '../i18n'
 import { IconChevron, IconSliders } from './Icons'
 
@@ -251,7 +253,37 @@ export function AdvancedOptions ({
               />
               <span>{t('field.description')}</span>
             </label>
+            {!isWeb && hasVideo && (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={settings.framesZip}
+                  disabled={settings.splitChapters}
+                  onChange={(event) => onPatch({ framesZip: event.target.checked })}
+                />
+                <span>{t('field.framesZip')}</span>
+              </label>
+            )}
+            {!isWeb && hasVideo && settings.framesZip && !settings.splitChapters && (
+              <label className="field">
+                <span className="field-label">{t('field.framesFormat')}</span>
+                <select
+                  value={settings.framesFormat}
+                  onChange={(event) =>
+                    onPatch({ framesFormat: event.target.value as FrameFormat })
+                  }
+                >
+                  <option value="jpg">{t('frames.formatJpg')}</option>
+                  <option value="png">{t('frames.formatPng')}</option>
+                </select>
+              </label>
+            )}
           </div>
+          {!isWeb && hasVideo && settings.framesZip && (
+            <p className="field-hint">
+              {settings.splitChapters ? t('field.framesSplitHint') : t('field.framesHint')}
+            </p>
+          )}
         </div>
       </div>
     </details>

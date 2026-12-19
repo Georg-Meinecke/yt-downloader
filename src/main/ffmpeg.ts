@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
+import fsp from 'node:fs/promises'
 import path from 'node:path'
-import type { AudioFormat, VideoContainer } from '../shared/types'
+import type { AudioFormat, FrameFormat, VideoContainer } from '../shared/types'
 import { spawnTool } from './proc'
 
 /**
@@ -304,4 +305,59 @@ export async function extractAudio (options: ExtractAudioOptions): Promise<strin
     duration: options.opts?.duration ?? probe?.duration
   })
   return output
+}
+
+export interface ExtractFramesOptions {
+  ffmpeg: string
+  ffprobe: string
+  input: string
+  /** Zielordner für die Frame-Serie (wird angelegt). */
+  outputDir: string
+  format: FrameFormat
+  /** Dateinamen-Vorlage aus `frameSequencePattern` (z. B. `%08d.jpg`). */
+  pattern: string
+  opts?: FfmpegRunOptions
+}
+
+/**
+ * Extrahiert **alle** Frames des Videos im Original-Framerate.
+ *
+ * Es wird nur die Videospur gelesen; Audio, Untertitel und Datenströme werden
+ * verworfen. Da jedes Frame einzeln kodiert wird, kann das sehr lange dauern
+ * und viel Speicherplatz belegen.
+ */
+export async function extractFrames (options: ExtractFramesOptions): Promise<string[]> {
+  const probe = await probeMedia(options.ffprobe, options.input)
+  if (probe && !probe.hasVideo) {
+    throw new FfmpegError('Keine Videospur gefunden', options.input)
+  }
+
+  await fsp.mkdir(options.outputDir, { recursive: true })
+
+  const ext = options.format === 'png' ? 'png' : 'jpg'
+  const output = path.join(options.outputDir, options.pattern)
+  const args = [
+    '-y',
+    '-i', options.input,
+    '-map', '0:v:0',
+    '-an', '-sn', '-dn',
+    '-fps_mode', 'passthrough',
+    '-start_number', '1'
+  ]
+  if (ext === 'jpg') args.push('-c:v', 'mjpeg', '-q:v', '2')
+  else args.push('-c:v', 'png')
+  args.push('-progress', 'pipe:1', '-nostats', output)
+
+  await runFfmpeg(options.ffmpeg, args, {
+    ...options.opts,
+    duration: options.opts?.duration ?? probe?.duration
+  })
+
+  const files = (await fsp.readdir(options.outputDir))
+    .filter((name) => name.toLowerCase().endsWith(`.${ext}`))
+    .sort((a, b) => a.localeCompare(b))
+  if (files.length === 0) {
+    throw new FfmpegError('Keine Frames extrahiert', options.input)
+  }
+  return files.map((name) => path.join(options.outputDir, name))
 }

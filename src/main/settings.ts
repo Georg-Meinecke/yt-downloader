@@ -16,7 +16,7 @@ import type {
   ThemeName,
   ThumbnailFormat
 } from '../shared/types'
-import { COOKIES_BROWSERS } from '../shared/types'
+import { COOKIES_BROWSERS, FRAME_FORMATS } from '../shared/types'
 
 function detectLanguage (): Language {
   // Neue Installationen starten auf Englisch; eine bereits gespeicherte
@@ -35,6 +35,8 @@ function defaults (): Settings {
     filenameTemplate: '%(title)s [%(id)s].%(ext)s',
     cookiesBrowser: 'none',
     zipDownloads: true,
+    framesZip: false,
+    framesFormat: 'jpg',
     maxParallel: 1,
     notifyOnDone: false,
     skipDownloaded: true,
@@ -106,6 +108,8 @@ function sanitize (raw: Partial<Settings>, base: Settings): Settings {
         : base.filenameTemplate,
     cookiesBrowser: oneOf(raw.cookiesBrowser, COOKIES, base.cookiesBrowser),
     zipDownloads: bool(raw.zipDownloads, base.zipDownloads),
+    framesZip: bool(raw.framesZip, base.framesZip),
+    framesFormat: oneOf(raw.framesFormat, FRAME_FORMATS, base.framesFormat),
     maxParallel: clamp(raw.maxParallel, 1, 3, base.maxParallel),
     notifyOnDone: bool(raw.notifyOnDone, base.notifyOnDone),
     skipDownloaded: bool(raw.skipDownloaded, base.skipDownloaded),

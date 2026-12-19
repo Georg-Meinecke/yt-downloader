@@ -443,13 +443,19 @@ function registerIpc (): void {
   })
 }
 
-/** Räumt liegen gebliebene Bundle-Temp-Ordner und Marker älterer Läufe auf. */
+/** Räumt liegen gebliebene Bundle-/Frames-Temp-Ordner und Marker älterer Läufe auf. */
 function cleanupBundleTempDirs (): void {
   const base = path.join(os.tmpdir(), 'yt-downloader')
   try {
     const now = Date.now()
     for (const name of fs.readdirSync(base)) {
-      if (!name.startsWith('bundle-') && !name.startsWith('marker-')) continue
+      if (
+        !name.startsWith('bundle-') &&
+        !name.startsWith('marker-') &&
+        !name.startsWith('frames-')
+      ) {
+        continue
+      }
       const full = path.join(base, name)
       try {
         const stat = fs.statSync(full)

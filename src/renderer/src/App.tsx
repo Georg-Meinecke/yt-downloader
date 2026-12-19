@@ -367,6 +367,12 @@ export default function App (): ReactNode {
       saveThumbnail: settings.saveThumbnail,
       thumbnailFormat: settings.thumbnailFormat,
       zip: settings.zipDownloads,
+      framesZip:
+        settings.framesZip &&
+        !settings.splitChapters &&
+        mode !== 'audio' &&
+        !isWeb,
+      framesFormat: settings.framesFormat,
       profile: profileFromSettings(settings),
       sectionStart: section.start.trim() || undefined,
       sectionEnd: section.end.trim() || undefined
@@ -406,6 +412,8 @@ export default function App (): ReactNode {
       ...requestBase(),
       saveThumbnail: true,
       thumbnailFormat: everythingFormat,
+      // „Alles herunterladen“ erzeugt keine Frames-ZIP.
+      framesZip: false,
       bundle: { zip, thumbnailFormat: everythingFormat }
     }
     if (entries && entries.length > 0) {

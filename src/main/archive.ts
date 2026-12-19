@@ -2,7 +2,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { ArchiveEntry } from '../shared/archive'
-import { archiveEntry, archivedTokens } from '../shared/archive'
+import { archiveEntries, archivedTokens } from '../shared/archive'
 import type { DownloadRequest } from '../shared/types'
 
 const MAX_ENTRIES = 5000
@@ -58,12 +58,12 @@ export class ArchiveStore {
 
   /** Nimmt einen erfolgreich abgeschlossenen Auftrag auf. */
   add (req: DownloadRequest): void {
-    const entry = archiveEntry(req)
-    if (!entry) return
-    const token = `${entry.key}|${entry.kind}`
+    const incoming = archiveEntries(req)
+    if (incoming.length === 0) return
+    const tokens = new Set(incoming.map((item) => `${item.key}|${item.kind}`))
     this.entries = [
-      entry,
-      ...this.entries.filter((item) => `${item.key}|${item.kind}` !== token)
+      ...incoming,
+      ...this.entries.filter((item) => !tokens.has(`${item.key}|${item.kind}`))
     ].slice(0, MAX_ENTRIES)
     this.save()
   }

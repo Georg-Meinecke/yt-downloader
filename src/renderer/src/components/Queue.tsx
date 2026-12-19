@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import type { Job } from '../../../shared/types'
+import { wantsFrames } from '../../../shared/frames'
 import { useI18n } from '../i18n'
 import { formatDate } from '../utils'
-import { IconCheck, IconFolder, IconPause, IconPlay, IconRefresh, IconTerminal, IconTrash, IconX } from './Icons'
+import { IconCheck, IconFolder, IconImage, IconPause, IconPlay, IconRefresh, IconTerminal, IconTrash, IconX } from './Icons'
 import { JobProgress } from './JobProgress'
 
 function qualityLabel (height: number, t: (key: string) => string): string {
@@ -17,16 +18,17 @@ function qualityLabel (height: number, t: (key: string) => string): string {
 function detailText (job: Job, t: (key: string) => string): string {
   const { request } = job
   const zipMark = request.zip && !request.bundle ? ` · ${t('queue.zip')}` : ''
+  const framesMark = wantsFrames(request) ? ` · ${t('queue.frames')}` : ''
   if (request.bundle) {
     return `${qualityLabel(request.quality, t)} · ${
       request.bundle.zip ? t('queue.zip') : t('queue.files')
     }`
   }
   if (request.mode === 'video') {
-    return `${qualityLabel(request.quality, t)} · ${request.videoContainer.toUpperCase()}${zipMark}`
+    return `${qualityLabel(request.quality, t)} · ${request.videoContainer.toUpperCase()}${zipMark}${framesMark}`
   }
   if (request.mode === 'audio') return `${request.audioFormat.toUpperCase()}${zipMark}`
-  return `${qualityLabel(request.quality, t)} · ${request.bothContainer.toUpperCase()}${zipMark}`
+  return `${qualityLabel(request.quality, t)} · ${request.bothContainer.toUpperCase()}${zipMark}${framesMark}`
 }
 
 function modeLabel (job: Job, t: (key: string) => string): string {
@@ -152,6 +154,15 @@ export function JobRow ({
             <IconFolder size={17} />
           </button>
         )}
+        {job.status === 'done' && job.framesPath && (
+          <button
+            className="icon-btn"
+            title={t('tooltip.showFrames')}
+            onClick={() => onShow(job.framesPath as string)}
+          >
+            <IconImage size={17} />
+          </button>
+        )}
         {!active && !paused && (
           <button className="icon-btn" title={t('tooltip.remove')} onClick={() => onRemove(job.id)}>
             <IconTrash size={17} />
@@ -206,6 +217,15 @@ export function HistoryRow ({ job, onRemove, onShow, onLog }: HistoryRowProps): 
             onClick={() => onShow(job.filePath as string)}
           >
             <IconFolder size={17} />
+          </button>
+        )}
+        {job.framesPath && (
+          <button
+            className="icon-btn"
+            title={t('tooltip.showFrames')}
+            onClick={() => onShow(job.framesPath as string)}
+          >
+            <IconImage size={17} />
           </button>
         )}
         <button className="icon-btn" title={t('tooltip.remove')} onClick={() => onRemove(job.id)}>
